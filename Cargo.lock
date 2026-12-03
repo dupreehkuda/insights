@@ -893,6 +893,7 @@ dependencies = [
  "dotenv_codegen",
  "env_logger",
  "log",
+ "rand",
  "serde",
  "tokio",
  "tokio-postgres",

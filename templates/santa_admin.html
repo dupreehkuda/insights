@@ -1,0 +1,41 @@
+{% extends "santa_base.html" %}
+{% block title %}{{ game.title }}{% endblock %}
+{% block main %}
+        <h1 class="rise">{{ game.title }}</h1>
+        <p class="lead rise">
+            <span lang="en">Names are drawn. Send this link to the chat: everyone taps their own name and sees whom they give a gift to. The pairs are hidden from you too, so you can play.</span>
+            <span lang="ru">Жеребьёвка готова. Скинь эту ссылку в чат: каждый нажмёт на своё имя и увидит, кому дарит. Пары скрыты и от тебя, так что можешь играть.</span>
+        </p>
+        <section class="rise">
+            <div class="card santa-card"><input id="link" readonly value="/santa/{{ game.game_id }}" aria-label="Link"></div>
+            <button type="button" class="btn btn-ghost" id="copy"><span lang="en">Copy link</span><span lang="ru">Скопировать ссылку</span></button>
+            <p class="santa-hint"><span lang="en">Bookmark this page: there is no other way back to it.</span><span lang="ru">Сохрани адрес этой страницы: другого входа в неё нет.</span></p>
+        </section>
+        <section class="rise">
+            <h2 class="santa-h2"><span lang="en">Who has opened their pair</span><span lang="ru">Кто уже посмотрел пару</span></h2>
+            <ul class="santa-list">
+                {% for person in game.people %}
+                <li>
+                    <span class="santa-name">{{ person.name }}</span>
+                    {% if person.claimed %}
+                    <form method="post" action="/santa/admin/{{ admin_token }}/reset">
+                        <span class="santa-status santa-yes"><span lang="en">opened</span><span lang="ru">открыто</span></span>
+                        <button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Reset</span><span lang="ru">Сбросить</span></button>
+                    </form>
+                    {% else %}
+                    <span class="santa-status"><span lang="en">not yet</span><span lang="ru">ещё нет</span></span>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            <p class="santa-hint"><span lang="en">Reset frees a name if someone switched devices or picked the wrong one.</span><span lang="ru">«Сбросить» освобождает имя, если человек сменил устройство или выбрал не себя.</span></p>
+        </section>
+        <script>
+            const link = document.getElementById("link");
+            link.value = location.origin + link.value;
+            document.getElementById("copy").addEventListener("click", () => {
+                link.select();
+                if (navigator.clipboard) navigator.clipboard.writeText(link.value); else document.execCommand("copy");
+            });
+        </script>
+{% endblock %}

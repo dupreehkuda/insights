@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>{% block title %}Secret Santa{% endblock %} — insights</title>
+    <link rel="stylesheet" href="/static/styles/insights.css">
+    <link rel="stylesheet" href="/static/styles/santa.css">
+    <script>
+        const mq = matchMedia("(prefers-color-scheme: light)");
+        const applyTheme = () => document.documentElement.dataset.theme = sessionStorage.theme || (mq.matches ? "light" : "dark");
+        applyTheme();
+        mq.addEventListener("change", applyTheme);
+        document.documentElement.lang = localStorage.lang || (navigator.language.startsWith("ru") ? "ru" : "en");
+    </script>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"></div>
+<div class="shell santa-shell">
+    <header class="top rise">
+        <span class="wordmark">insights</span>
+        <button class="theme santa-lang" id="lang" type="button" aria-label="Language / Язык"><span lang="ru">EN</span><span lang="en">RU</span></button>
+    </header>
+    <main>
+{% block main %}{% endblock %}
+    </main>
+</div>
+<script>
+    document.getElementById("lang").addEventListener("click", () => {
+        localStorage.lang = document.documentElement.lang = document.documentElement.lang === "ru" ? "en" : "ru";
+    });
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 use crate::models::{
-    BriefEventInfo, InsightsSummaryTemplate, RegisterEventRequest, RegisterInsight,
+    BriefEventInfo, InsightsSummaryTemplate, RegisterEventRequest, RegisterInsight, SantaGame,
+    SantaMe, SantaPerson,
 };
 use bb8_postgres::bb8::Pool;
 use bb8_postgres::{tokio_postgres::NoTls, PostgresConnectionManager};
@@ -132,5 +133,107 @@ impl Repository {
         }
 
         Ok(ans)
+    }
+
+    pub async fn create_santa_game(
+        &self,
+        game_id: Uuid,
+        admin_token: Uuid,
+        title: &str,
+        pairs: &[(String, String)],
+    ) -> Result<(), Error> {
+        let mut conn = self.pool.get().await.unwrap();
+        let tx = conn.transaction().await?;
+        tx.execute(
+            "INSERT INTO santa_games (game_id, admin_token, title) VALUES ($1, $2, $3);",
+            &[&game_id, &admin_token, &title],
+        )
+        .await?;
+        for (name, recipient) in pairs {
+            tx.execute(
+                "INSERT INTO santa_participants (game_id, name, recipient) VALUES ($1, $2, $3);",
+                &[&game_id, name, recipient],
+            )
+            .await?;
+        }
+        tx.commit().await
+    }
+
+    pub async fn get_santa_game(&self, game_id: Uuid) -> Result<Option<SantaGame>, Error> {
+        self.query_santa_game(
+            "SELECT g.game_id, g.title, p.name, p.claim_token IS NOT NULL FROM santa_games g JOIN santa_participants p USING (game_id) WHERE g.game_id = $1 ORDER BY p.name;",
+            game_id,
+        )
+        .await
+    }
+
+    pub async fn get_santa_game_by_admin(
+        &self,
+        admin_token: Uuid,
+    ) -> Result<Option<SantaGame>, Error> {
+        self.query_santa_game(
+            "SELECT g.game_id, g.title, p.name, p.claim_token IS NOT NULL FROM santa_games g JOIN santa_participants p USING (game_id) WHERE g.admin_token = $1 ORDER BY p.name;",
+            admin_token,
+        )
+        .await
+    }
+
+    async fn query_santa_game(&self, sql: &str, id: Uuid) -> Result<Option<SantaGame>, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let rows = conn.query(sql, &[&id]).await?;
+
+        Ok(rows.first().map(|first| SantaGame {
+            game_id: first.get(0),
+            title: first.get(1),
+            people: rows
+                .iter()
+                .map(|row| SantaPerson {
+                    name: row.get(2),
+                    claimed: row.get(3),
+                })
+                .collect(),
+        }))
+    }
+
+    pub async fn get_santa_me(&self, game_id: Uuid, token: Uuid) -> Result<Option<SantaMe>, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let row = conn
+            .query_opt(
+                "SELECT name, recipient FROM santa_participants WHERE game_id = $1 AND claim_token = $2;",
+                &[&game_id, &token],
+            )
+            .await?;
+
+        Ok(row.map(|row| SantaMe {
+            name: row.get(0),
+            recipient: row.get(1),
+        }))
+    }
+
+    pub async fn claim_santa_name(
+        &self,
+        game_id: Uuid,
+        name: &str,
+        token: Uuid,
+    ) -> Result<bool, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let updated = conn
+            .execute(
+                "UPDATE santa_participants SET claim_token = $3, claimed_at = now() WHERE game_id = $1 AND name = $2 AND claim_token IS NULL;",
+                &[&game_id, &name, &token],
+            )
+            .await?;
+
+        Ok(updated == 1)
+    }
+
+    pub async fn reset_santa_claim(&self, admin_token: Uuid, name: &str) -> Result<(), Error> {
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE santa_participants SET claim_token = NULL, claimed_at = NULL WHERE name = $2 AND game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1);",
+            &[&admin_token, &name],
+        )
+        .await
+        .map(|_| ())
     }
 }

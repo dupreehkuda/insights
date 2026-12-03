@@ -1,0 +1,22 @@
+{% extends "santa_base.html" %}
+{% block main %}
+        <h1 class="rise"><span lang="en">Secret Santa</span><span lang="ru">Тайный Санта</span></h1>
+        <p class="lead rise">
+            <span lang="en">List everyone, draw the names and send one link to the chat. Each person sees only whom they give a gift to.</span>
+            <span lang="ru">Впиши всех, проведи жеребьёвку и скинь одну ссылку в чат. Каждый увидит только того, кому дарит.</span>
+        </p>
+        <form method="post" class="rise">
+            <label class="santa-label" for="title"><span lang="en">Game name</span><span lang="ru">Название игры</span></label>
+            <div class="card santa-card"><input id="title" name="title" maxlength="100" required autocomplete="off" value="{{ title }}"></div>
+            <label class="santa-label" for="people"><span lang="en">Participants</span><span lang="ru">Участники</span></label>
+            <div class="card santa-card"><textarea id="people" name="people" rows="8" required autocomplete="off" aria-describedby="peopleHint">{{ people }}</textarea></div>
+            <p class="santa-hint" id="peopleHint">
+                <span lang="en">One person per line. Put a couple on one line, separated by a comma, e.g. “Anna, Peter”: they won't draw each other.</span>
+                <span lang="ru">По одному в строке. Пару впиши в одну строку через запятую, например «Аня, Петя»: они не вытянут друг друга.</span>
+            </p>
+            {% if let Some(error) = error %}
+            <p class="form-note" role="alert"><span lang="en">{{ error.en }}</span><span lang="ru">{{ error.ru }}</span></p>
+            {% endif %}
+            <button type="submit" class="btn"><span lang="en">Draw names</span><span lang="ru">Провести жеребьёвку</span></button>
+        </form>
+{% endblock %}
