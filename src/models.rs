@@ -65,3 +65,47 @@ pub struct InsightsSummaryTemplate {
 pub struct ErrorTemplate {
     pub error: String,
 }
+
+pub struct SantaText {
+    pub en: String,
+    pub ru: String,
+}
+
+pub struct SantaPerson {
+    pub name: String,
+    pub claimed: bool,
+}
+
+pub struct SantaGame {
+    pub game_id: Uuid,
+    pub title: String,
+    pub people: Vec<SantaPerson>,
+}
+
+pub struct SantaMe {
+    pub name: String,
+    pub recipient: String,
+}
+
+#[derive(Template)]
+#[template(path = "santa_new.html")]
+pub struct SantaNewTemplate {
+    pub title: String,
+    pub people: String,
+    pub error: Option<SantaText>,
+}
+
+#[derive(Template)]
+#[template(path = "santa_admin.html")]
+pub struct SantaAdminTemplate {
+    pub admin_token: Uuid,
+    pub game: SantaGame,
+}
+
+#[derive(Template)]
+#[template(path = "santa_play.html")]
+pub struct SantaPlayTemplate {
+    pub game: SantaGame,
+    pub me: Option<SantaMe>,
+    pub taken: Option<String>,
+}

@@ -3,6 +3,7 @@ mod errors;
 mod models;
 mod pages;
 mod repository;
+mod santa;
 mod service;
 
 use actix_files::Files;
@@ -25,13 +26,15 @@ async fn main() -> std::io::Result<()> {
         }
     };
 
-    let service = service::new_insights_service(repo.unwrap()).await;
+    let repo = repo.unwrap();
+    let service = service::new_insights_service(repo.clone()).await;
 
     match env::var("SERVICE_ADDRESS") {
         Ok(value) => {
             HttpServer::new(move || {
                 App::new()
                     .app_data(web::Data::new(service.clone()))
+                    .app_data(web::Data::new(repo.clone()))
                     .service(api::register_event)
                     .service(api::register_insight)
                     .service(api::start_event)
@@ -39,6 +42,12 @@ async fn main() -> std::io::Result<()> {
                     .service(pages::new_insight)
                     .service(pages::insights_summary)
                     .service(pages::restore_link)
+                    .service(santa::new_game)
+                    .service(santa::create_game)
+                    .service(santa::admin)
+                    .service(santa::reset)
+                    .service(santa::play)
+                    .service(santa::claim)
                     .service(Files::new("/static", "./static").show_files_listing())
             })
             .bind(value.to_string())?
