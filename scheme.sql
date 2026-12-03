@@ -34,3 +34,10 @@ CREATE TABLE IF NOT EXISTS "santa_participants" (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS "santa_participants_name" ON "santa_participants" ("game_id", lower("name"));
+
+CREATE TABLE IF NOT EXISTS "santa_rules" (
+                                             "game_id" uuid NOT NULL REFERENCES "santa_games",
+                                             "first" text NOT NULL,
+                                             "second" text NOT NULL,
+                                             PRIMARY KEY ("game_id", "first", "second")
+);

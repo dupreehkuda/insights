@@ -1,6 +1,6 @@
 use crate::models::{
     BriefEventInfo, InsightsSummaryTemplate, RegisterEventRequest, RegisterInsight, SantaGame,
-    SantaMe, SantaPerson,
+    SantaMe, SantaPerson, SantaRule,
 };
 use bb8_postgres::bb8::Pool;
 use bb8_postgres::{tokio_postgres::NoTls, PostgresConnectionManager};
@@ -172,9 +172,19 @@ impl Repository {
     async fn query_santa_game(&self, sql: &str, id: Uuid) -> Result<Option<SantaGame>, Error> {
         let conn = self.pool.get().await.unwrap();
         let rows = conn.query(sql, &[&id]).await?;
+        let Some(first) = rows.first() else {
+            return Ok(None);
+        };
+        let game_id: Uuid = first.get(0);
+        let rules = conn
+            .query(
+                "SELECT first, second FROM santa_rules WHERE game_id = $1 ORDER BY lower(first), lower(second);",
+                &[&game_id],
+            )
+            .await?;
 
-        Ok(rows.first().map(|first| SantaGame {
-            game_id: first.get(0),
+        Ok(Some(SantaGame {
+            game_id,
             title: first.get(1),
             drawn: first.get(2),
             people: rows
@@ -183,11 +193,47 @@ impl Repository {
                     row.get::<_, Option<String>>(3).map(|name| SantaPerson {
                         name,
                         claimed: row.get(4),
-                        avoid: String::new(),
                     })
                 })
                 .collect(),
+            rules: rules
+                .iter()
+                .map(|row| SantaRule {
+                    first: row.get(0),
+                    second: row.get(1),
+                })
+                .collect(),
         }))
+    }
+
+    pub async fn add_santa_rule(
+        &self,
+        admin_token: Uuid,
+        first: &str,
+        second: &str,
+    ) -> Result<(), Error> {
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "INSERT INTO santa_rules (game_id, first, second) SELECT g.game_id, $2::text, $3::text FROM santa_games g WHERE g.admin_token = $1 AND g.drawn_at IS NULL AND EXISTS (SELECT 1 FROM santa_participants p WHERE p.game_id = g.game_id AND p.name = $2) AND EXISTS (SELECT 1 FROM santa_participants p WHERE p.game_id = g.game_id AND p.name = $3) ON CONFLICT DO NOTHING;",
+            &[&admin_token, &first, &second],
+        )
+        .await
+        .map(|_| ())
+    }
+
+    pub async fn delete_santa_rule(
+        &self,
+        admin_token: Uuid,
+        first: &str,
+        second: &str,
+    ) -> Result<(), Error> {
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "DELETE FROM santa_rules WHERE first = $2 AND second = $3 AND game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1 AND drawn_at IS NULL);",
+            &[&admin_token, &first, &second],
+        )
+        .await
+        .map(|_| ())
     }
 
     pub async fn get_santa_me(&self, game_id: Uuid, token: Uuid) -> Result<Option<SantaMe>, Error> {
@@ -238,6 +284,11 @@ impl Repository {
         name: &str,
     ) -> Result<(), Error> {
         let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "DELETE FROM santa_rules WHERE (first = $2 OR second = $2) AND game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1 AND drawn_at IS NULL FOR SHARE);",
+            &[&admin_token, &name],
+        )
+        .await?;
         conn.execute(
             "DELETE FROM santa_participants WHERE name = $2 AND game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1 AND drawn_at IS NULL FOR SHARE);",
             &[&admin_token, &name],

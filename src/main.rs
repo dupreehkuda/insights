@@ -46,6 +46,8 @@ async fn main() -> std::io::Result<()> {
                     .service(santa::create_game)
                     .service(santa::admin)
                     .service(santa::start_draw)
+                    .service(santa::add_rule)
+                    .service(santa::delete_rule)
                     .service(santa::remove)
                     .service(santa::play)
                     .service(santa::join)

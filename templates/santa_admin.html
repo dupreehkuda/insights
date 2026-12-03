@@ -27,34 +27,59 @@
                 {% for person in game.people %}
                 <li>
                     <span class="santa-name">{{ person.name }}</span>
-                    <span class="santa-row">
-                        {% if !game.drawn %}
-                        <label class="santa-avoid">
-                            <span lang="en">not to</span><span lang="ru">не дарит</span>
-                            <select form="draw" name="{{ person.name }}">
-                                <option value="">—</option>
-                                {% for other in game.people %}{% if other.name != person.name %}<option{% if person.avoid == other.name %} selected{% endif %}>{{ other.name }}</option>{% endif %}{% endfor %}
-                            </select>
-                        </label>
-                        <form method="post" action="/santa/admin/{{ admin_token }}/remove"><button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Remove</span><span lang="ru">Убрать</span></button></form>
-                        {% else if person.claimed %}
-                        <form method="post" action="/santa/admin/{{ admin_token }}/remove"><button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Reset</span><span lang="ru">Сбросить</span></button></form>
-                        {% else %}
-                        <span class="santa-status"><span lang="en">waiting to sign in</span><span lang="ru">ждёт входа</span></span>
-                        {% endif %}
-                    </span>
+                    {% if !game.drawn %}
+                    <form method="post" action="/santa/admin/{{ admin_token }}/remove"><button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Remove</span><span lang="ru">Убрать</span></button></form>
+                    {% else if person.claimed %}
+                    <form method="post" action="/santa/admin/{{ admin_token }}/remove"><button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Reset</span><span lang="ru">Сбросить</span></button></form>
+                    {% else %}
+                    <span class="santa-status"><span lang="en">waiting to sign in</span><span lang="ru">ждёт входа</span></span>
+                    {% endif %}
                 </li>
                 {% endfor %}
             </ul>
             {% if game.drawn %}
             <p class="santa-hint"><span lang="en">Reset helps someone who switched devices: they enter their name at the link again and see their pair.</span><span lang="ru">«Сбросить» — если человек сменил устройство: он заново впишет своё имя по ссылке и увидит свою пару.</span></p>
-            {% else %}
-            <p class="santa-hint"><span lang="en">“Not to” is for couples: set it for one of the two, it works both ways.</span><span lang="ru">«Не дарит» — для пар: выбери у одного из двоих, правило работает в обе стороны.</span></p>
+            {% endif %}
+        </section>
+        <section class="rise">
+            <h2 class="santa-h2"><span lang="en">Rules</span><span lang="ru">Правила</span> · {{ game.rules.len() }}</h2>
+            <p class="santa-hint"><span lang="en">Who must not draw whom, e.g. couples. A rule works both ways.</span><span lang="ru">Кто кому не дарит, например пары. Правило работает в обе стороны.</span></p>
+            {% if game.rules.is_empty() %}
+            <p class="santa-hint"><span lang="en">No rules yet: anyone can draw anyone.</span><span lang="ru">Правил пока нет: дарить может кто угодно кому угодно.</span></p>
+            {% endif %}
+            <ul class="santa-list">
+                {% for rule in game.rules %}
+                <li>
+                    <span class="santa-rule"><span lang="en"><b>{{ rule.first }}</b> and <b>{{ rule.second }}</b> don't give to each other</span><span lang="ru"><b>{{ rule.first }}</b> и <b>{{ rule.second }}</b> не дарят друг другу</span></span>
+                    {% if !game.drawn %}
+                    <form method="post" action="/santa/admin/{{ admin_token }}/rules/delete">
+                        <input type="hidden" name="first" value="{{ rule.first }}">
+                        <input type="hidden" name="second" value="{{ rule.second }}">
+                        <button class="santa-reset"><span lang="en">Delete</span><span lang="ru">Удалить</span></button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% if !game.drawn && game.people.len() >= 2 %}
+            <form method="post" action="/santa/admin/{{ admin_token }}/rules" class="santa-rule-form">
+                <select name="first" aria-label="First person / Первый">
+                    {% for person in game.people %}<option>{{ person.name }}</option>{% endfor %}
+                </select>
+                <span><span lang="en">and</span><span lang="ru">и</span></span>
+                <select name="second" aria-label="Second person / Второй">
+                    {% for person in game.people %}<option{% if loop.index == 2 %} selected{% endif %}>{{ person.name }}</option>{% endfor %}
+                </select>
+                <span><span lang="en">don't give to each other</span><span lang="ru">не дарят друг другу</span></span>
+                <button type="submit" class="santa-reset santa-add"><span lang="en">Add rule</span><span lang="ru">Добавить правило</span></button>
+            </form>
+            {% endif %}
             {% if let Some(error) = error %}
             <p class="form-note" role="alert"><span lang="en">{{ error.en }}</span><span lang="ru">{{ error.ru }}</span></p>
             {% endif %}
-            <form id="draw" method="post" action="/santa/admin/{{ admin_token }}/draw" onsubmit="return confirm(document.documentElement.lang === 'ru' ? 'Провести жеребьёвку? После неё вступить будет нельзя.' : 'Draw names now? Nobody can join after that.')">
-                <button type="submit" class="btn"><span lang="en">Draw names</span><span lang="ru">Провести жеребьёвку</span></button>
+            {% if !game.drawn %}
+            <form method="post" action="/santa/admin/{{ admin_token }}/draw" onsubmit="return confirm(document.documentElement.lang === 'ru' ? 'Провести жеребьёвку? После неё вступить и менять правила будет нельзя.' : 'Draw names now? Nobody can join or change rules after that.')">
+                <button type="submit" class="btn santa-draw"><span lang="en">Draw names</span><span lang="ru">Провести жеребьёвку</span></button>
             </form>
             {% endif %}
         </section>

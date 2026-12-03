@@ -74,7 +74,11 @@ pub struct SantaText {
 pub struct SantaPerson {
     pub name: String,
     pub claimed: bool,
-    pub avoid: String,
+}
+
+pub struct SantaRule {
+    pub first: String,
+    pub second: String,
 }
 
 pub struct SantaGame {
@@ -82,6 +86,7 @@ pub struct SantaGame {
     pub title: String,
     pub drawn: bool,
     pub people: Vec<SantaPerson>,
+    pub rules: Vec<SantaRule>,
 }
 
 pub struct SantaMe {

@@ -1,4 +1,6 @@
-use crate::models::{SantaAdminTemplate, SantaNewTemplate, SantaPlayTemplate, SantaText};
+use crate::models::{
+    SantaAdminTemplate, SantaNewTemplate, SantaPlayTemplate, SantaRule, SantaText,
+};
 use crate::repository::Repository;
 use actix_web::cookie::{time::Duration, Cookie, SameSite};
 use actix_web::error::ErrorInternalServerError;
@@ -19,6 +21,12 @@ struct TitleForm {
 #[derive(Deserialize)]
 struct NameForm {
     name: String,
+}
+
+#[derive(Deserialize)]
+struct RuleForm {
+    first: String,
+    second: String,
 }
 
 type Page = Result<HttpResponse, actix_web::Error>;
@@ -56,7 +64,7 @@ fn fits(value: &str, max: usize) -> bool {
     !value.is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
 }
 
-fn draw(people: &[String], avoid: &[(String, String)]) -> Result<Vec<(String, String)>, SantaText> {
+fn draw(people: &[String], rules: &[SantaRule]) -> Result<Vec<(String, String)>, SantaText> {
     if people.len() < 3 {
         return Err(text(
             "At least 3 people must join.",
@@ -65,9 +73,9 @@ fn draw(people: &[String], avoid: &[(String, String)]) -> Result<Vec<(String, St
     }
 
     let banned = |a: &String, b: &String| {
-        avoid
-            .iter()
-            .any(|(x, y)| (x == a && y == b) || (x == b && y == a))
+        rules.iter().any(|rule| {
+            (&rule.first == a && &rule.second == b) || (&rule.first == b && &rule.second == a)
+        })
     };
     let mut circle = people.to_vec();
     for _ in 0..10_000 {
@@ -121,71 +129,96 @@ async fn create_game(repo: web::Data<Repository>, form: web::Form<TitleForm>) ->
     Ok(see_other(format!("/santa/admin/{}", admin_token)).finish())
 }
 
-#[get("/santa/admin/{admin_token}")]
-async fn admin(repo: web::Data<Repository>, admin_token: web::Path<Uuid>) -> Page {
-    let admin_token = admin_token.into_inner();
-    match repo
-        .get_santa_game_by_admin(admin_token)
-        .await
-        .map_err(db_error)?
-    {
-        Some(game) => Ok(render(
-            StatusCode::OK,
-            SantaAdminTemplate {
-                admin_token,
-                game,
-                error: None,
-            },
-        )),
-        None => Ok(HttpResponse::NotFound().finish()),
-    }
-}
-
-#[post("/santa/admin/{admin_token}/draw")]
-async fn start_draw(
-    repo: web::Data<Repository>,
-    admin_token: web::Path<Uuid>,
-    form: web::Form<Vec<(String, String)>>,
-) -> Page {
-    let admin_token = admin_token.into_inner();
-    let back = format!("/santa/admin/{}", admin_token);
-    let Some(mut game) = repo
+async fn admin_page(repo: &Repository, admin_token: Uuid, error: Option<SantaText>) -> Page {
+    let Some(game) = repo
         .get_santa_game_by_admin(admin_token)
         .await
         .map_err(db_error)?
     else {
         return Ok(HttpResponse::NotFound().finish());
     };
-    if game.drawn {
-        return Ok(see_other(back).finish());
+    let status = if error.is_some() {
+        StatusCode::BAD_REQUEST
+    } else {
+        StatusCode::OK
+    };
+
+    Ok(render(
+        status,
+        SantaAdminTemplate {
+            admin_token,
+            game,
+            error,
+        },
+    ))
+}
+
+#[get("/santa/admin/{admin_token}")]
+async fn admin(repo: web::Data<Repository>, admin_token: web::Path<Uuid>) -> Page {
+    admin_page(&repo, admin_token.into_inner(), None).await
+}
+
+#[post("/santa/admin/{admin_token}/draw")]
+async fn start_draw(repo: web::Data<Repository>, admin_token: web::Path<Uuid>) -> Page {
+    let admin_token = admin_token.into_inner();
+    let Some(game) = repo
+        .get_santa_game_by_admin(admin_token)
+        .await
+        .map_err(db_error)?
+    else {
+        return Ok(HttpResponse::NotFound().finish());
+    };
+
+    if !game.drawn {
+        let names: Vec<String> = game.people.iter().map(|p| p.name.clone()).collect();
+        match draw(&names, &game.rules) {
+            Ok(pairs) => repo
+                .save_santa_draw(game.game_id, &pairs)
+                .await
+                .map_err(db_error)?,
+            Err(error) => return admin_page(&repo, admin_token, Some(error)).await,
+        }
     }
 
-    let names: Vec<String> = game.people.iter().map(|p| p.name.clone()).collect();
-    match draw(&names, &form) {
-        Ok(pairs) => {
-            repo.save_santa_draw(game.game_id, &pairs)
-                .await
-                .map_err(db_error)?;
-            Ok(see_other(back).finish())
-        }
-        Err(error) => {
-            for person in &mut game.people {
-                person.avoid = form
-                    .iter()
-                    .find(|(giver, _)| giver == &person.name)
-                    .map(|(_, avoid)| avoid.clone())
-                    .unwrap_or_default();
-            }
-            Ok(render(
-                StatusCode::BAD_REQUEST,
-                SantaAdminTemplate {
-                    admin_token,
-                    game,
-                    error: Some(error),
-                },
-            ))
-        }
+    Ok(see_other(format!("/santa/admin/{}", admin_token)).finish())
+}
+
+#[post("/santa/admin/{admin_token}/rules")]
+async fn add_rule(
+    repo: web::Data<Repository>,
+    admin_token: web::Path<Uuid>,
+    form: web::Form<RuleForm>,
+) -> Page {
+    let admin_token = admin_token.into_inner();
+    if form.first == form.second {
+        let error = text("Pick two different people.", "Выбери двух разных людей.");
+        return admin_page(&repo, admin_token, Some(error)).await;
     }
+
+    let (first, second) = if form.first < form.second {
+        (&form.first, &form.second)
+    } else {
+        (&form.second, &form.first)
+    };
+    repo.add_santa_rule(admin_token, first, second)
+        .await
+        .map_err(db_error)?;
+
+    Ok(see_other(format!("/santa/admin/{}", admin_token)).finish())
+}
+
+#[post("/santa/admin/{admin_token}/rules/delete")]
+async fn delete_rule(
+    repo: web::Data<Repository>,
+    admin_token: web::Path<Uuid>,
+    form: web::Form<RuleForm>,
+) -> Page {
+    let admin_token = admin_token.into_inner();
+    repo.delete_santa_rule(admin_token, &form.first, &form.second)
+        .await
+        .map_err(db_error)?;
+
+    Ok(see_other(format!("/santa/admin/{}", admin_token)).finish())
 }
 
 #[post("/santa/admin/{admin_token}/remove")]
@@ -306,22 +339,26 @@ async fn join(
 #[cfg(test)]
 mod tests {
     use super::draw;
+    use crate::models::SantaRule;
     use std::collections::HashSet;
 
     fn names(list: &str) -> Vec<String> {
         list.split(' ').map(String::from).collect()
     }
 
-    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+    fn rules(list: &[(&str, &str)]) -> Vec<SantaRule> {
         list.iter()
-            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .map(|(a, b)| SantaRule {
+                first: a.to_string(),
+                second: b.to_string(),
+            })
             .collect()
     }
 
     #[test]
     fn draws_one_gift_per_person_and_follows_the_rules() {
         let people = names("Аня Петя Соня Даня Маша Миша Оля Коля Тоня Ваня");
-        let avoid = pairs(&[
+        let avoid = rules(&[
             ("Аня", "Петя"),
             ("Даня", "Соня"),
             ("Маша", "Миша"),
@@ -340,9 +377,10 @@ mod tests {
             assert_eq!(givers, receivers);
             for (giver, receiver) in &result {
                 assert_ne!(giver, receiver);
-                assert!(!avoid
-                    .iter()
-                    .any(|(a, b)| (giver == a && receiver == b) || (giver == b && receiver == a)));
+                assert!(!avoid.iter().any(|rule| {
+                    (giver == &rule.first && receiver == &rule.second)
+                        || (giver == &rule.second && receiver == &rule.first)
+                }));
             }
         }
     }
@@ -350,6 +388,6 @@ mod tests {
     #[test]
     fn refuses_draws_that_cannot_work() {
         assert!(draw(&names("Аня Петя"), &[]).is_err());
-        assert!(draw(&names("Аня Петя Соня"), &pairs(&[("Аня", "Петя")])).is_err());
+        assert!(draw(&names("Аня Петя Соня"), &rules(&[("Аня", "Петя")])).is_err());
     }
 }
