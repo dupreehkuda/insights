@@ -3,19 +3,39 @@
 {% block main %}
         <h1 class="rise">{{ game.title }}</h1>
         {% if let Some(me) = me %}
+        {% if let Some(recipient) = me.recipient %}
         <p class="lead rise"><span lang="en">{{ me.name }}, you're giving a gift to</span><span lang="ru">{{ me.name }}, ты даришь подарок</span></p>
-        <div class="card rise"><p class="card-text" data-size="xl">{{ me.recipient }}</p></div>
-        <p class="santa-hint rise"><span lang="en">Keep it secret. This device will remember you.</span><span lang="ru">Никому не говори. Это устройство тебя запомнит.</span></p>
+        <div class="card rise"><p class="card-text" data-size="xl">{{ recipient }}</p></div>
+        <p class="santa-hint rise"><span lang="en">Keep it secret.</span><span lang="ru">Никому не говори.</span></p>
         {% else %}
-        <p class="lead rise"><span lang="en">Who are you? Tap your name. You can pick only once on this device.</span><span lang="ru">Кто ты? Нажми на своё имя. Выбрать можно только один раз на этом устройстве.</span></p>
-        {% if let Some(name) = taken %}
-        <p class="form-note" role="alert"><span lang="en">{{ name }} is already taken. If that's you, ask the organizer to reset it.</span><span lang="ru">{{ name }} уже занято. Если это ты, попроси организатора сбросить.</span></p>
+        <p class="lead rise"><span lang="en">{{ me.name }}, you're in.</span><span lang="ru">{{ me.name }}, ты в игре.</span></p>
+        <p class="santa-hint rise"><span lang="en">Names haven't been drawn yet. Come back to this link later: it will show whom you give a gift to. This device remembers you.</span><span lang="ru">Жеребьёвки ещё не было. Загляни по этой ссылке позже — тут появится, кому ты даришь. Это устройство тебя запомнило.</span></p>
         {% endif %}
-        <form method="post" class="santa-names rise" onsubmit="return confirm(document.documentElement.lang === 'ru' ? `Ты — ${event.submitter.value}? Поменять потом нельзя.` : `Are you ${event.submitter.value}? You can't change it later.`)">
-            {% for person in game.people %}
-            <button class="btn btn-ghost" name="name" value="{{ person.name }}"{% if person.claimed %} disabled{% endif %}>{{ person.name }}</button>
-            {% endfor %}
+        {% else if can_join %}
+        <p class="lead rise">
+            {% if game.drawn %}
+            <span lang="en">Names are already drawn. If the organizer reset you, enter your name again.</span><span lang="ru">Жеребьёвка уже прошла. Если организатор тебя сбросил, впиши своё имя ещё раз.</span>
+            {% else %}
+            <span lang="en">Enter your name to play.</span><span lang="ru">Впиши своё имя, чтобы участвовать.</span>
+            {% endif %}
+        </p>
+        <form method="post" class="rise">
+            <label class="santa-label" for="name"><span lang="en">Your name</span><span lang="ru">Твоё имя</span></label>
+            <div class="card santa-card"><input id="name" name="name" maxlength="50" required autocomplete="given-name" value="{{ name }}"></div>
+            {% if let Some(error) = error %}
+            <p class="form-note" role="alert"><span lang="en">{{ error.en }}</span><span lang="ru">{{ error.ru }}</span></p>
+            {% endif %}
+            <button type="submit" class="btn">{% if game.drawn %}<span lang="en">Sign in</span><span lang="ru">Войти</span>{% else %}<span lang="en">Join</span><span lang="ru">Вступить</span>{% endif %}</button>
         </form>
-        <p class="santa-hint rise"><span lang="en">Greyed-out names are taken.</span><span lang="ru">Серые имена уже заняты.</span></p>
+        {% else %}
+        <p class="lead rise"><span lang="en">Names are already drawn, so you can't join this game.</span><span lang="ru">Жеребьёвка уже прошла, вступить нельзя.</span></p>
+        {% endif %}
+        {% if !game.drawn && !game.people.is_empty() %}
+        <section class="rise">
+            <h2 class="santa-h2"><span lang="en">Already in</span><span lang="ru">Уже в игре</span> · {{ game.people.len() }}</h2>
+            <ul class="santa-chips">
+                {% for person in game.people %}<li>{{ person.name }}</li>{% endfor %}
+            </ul>
+        </section>
         {% endif %}
 {% endblock %}

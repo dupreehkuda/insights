@@ -2,33 +2,61 @@
 {% block title %}{{ game.title }}{% endblock %}
 {% block main %}
         <h1 class="rise">{{ game.title }}</h1>
+        {% if game.drawn %}
         <p class="lead rise">
-            <span lang="en">Names are drawn. Send this link to the chat: everyone taps their own name and sees whom they give a gift to. The pairs are hidden from you too, so you can play.</span>
-            <span lang="ru">Жеребьёвка готова. Скинь эту ссылку в чат: каждый нажмёт на своё имя и увидит, кому дарит. Пары скрыты и от тебя, так что можешь играть.</span>
+            <span lang="en">Names are drawn. Everyone sees whom they give a gift to at the same link. The pairs are hidden from you too.</span>
+            <span lang="ru">Жеребьёвка прошла. Каждый видит, кому дарит, по той же ссылке. Пары скрыты и от тебя.</span>
         </p>
+        {% else %}
+        <p class="lead rise">
+            <span lang="en">Send this link to the chat: whoever wants to play enters their name. When everyone is in, set the rules and draw names. The pairs stay hidden from you, so join at the same link if you play too.</span>
+            <span lang="ru">Скинь ссылку в чат: кто хочет участвовать, впишет своё имя. Когда все соберутся, задай правила и проведи жеребьёвку. Пары будут скрыты и от тебя, так что если играешь сам — вступи по той же ссылке.</span>
+        </p>
+        {% endif %}
         <section class="rise">
             <div class="card santa-card"><input id="link" readonly value="/santa/{{ game.game_id }}" aria-label="Link"></div>
             <button type="button" class="btn btn-ghost" id="copy"><span lang="en">Copy link</span><span lang="ru">Скопировать ссылку</span></button>
             <p class="santa-hint"><span lang="en">Bookmark this page: there is no other way back to it.</span><span lang="ru">Сохрани адрес этой страницы: другого входа в неё нет.</span></p>
         </section>
         <section class="rise">
-            <h2 class="santa-h2"><span lang="en">Who has opened their pair</span><span lang="ru">Кто уже посмотрел пару</span></h2>
+            <h2 class="santa-h2"><span lang="en">Players</span><span lang="ru">Участники</span> · {{ game.people.len() }}</h2>
+            {% if game.people.is_empty() %}
+            <p class="santa-hint"><span lang="en">Nobody has joined yet.</span><span lang="ru">Пока никто не вступил.</span></p>
+            {% endif %}
             <ul class="santa-list">
                 {% for person in game.people %}
                 <li>
                     <span class="santa-name">{{ person.name }}</span>
-                    {% if person.claimed %}
-                    <form method="post" action="/santa/admin/{{ admin_token }}/reset">
-                        <span class="santa-status santa-yes"><span lang="en">opened</span><span lang="ru">открыто</span></span>
-                        <button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Reset</span><span lang="ru">Сбросить</span></button>
-                    </form>
-                    {% else %}
-                    <span class="santa-status"><span lang="en">not yet</span><span lang="ru">ещё нет</span></span>
-                    {% endif %}
+                    <span class="santa-row">
+                        {% if !game.drawn %}
+                        <label class="santa-avoid">
+                            <span lang="en">not to</span><span lang="ru">не дарит</span>
+                            <select form="draw" name="{{ person.name }}">
+                                <option value="">—</option>
+                                {% for other in game.people %}{% if other.name != person.name %}<option{% if person.avoid == other.name %} selected{% endif %}>{{ other.name }}</option>{% endif %}{% endfor %}
+                            </select>
+                        </label>
+                        <form method="post" action="/santa/admin/{{ admin_token }}/remove"><button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Remove</span><span lang="ru">Убрать</span></button></form>
+                        {% else if person.claimed %}
+                        <form method="post" action="/santa/admin/{{ admin_token }}/remove"><button class="santa-reset" name="name" value="{{ person.name }}"><span lang="en">Reset</span><span lang="ru">Сбросить</span></button></form>
+                        {% else %}
+                        <span class="santa-status"><span lang="en">waiting to sign in</span><span lang="ru">ждёт входа</span></span>
+                        {% endif %}
+                    </span>
                 </li>
                 {% endfor %}
             </ul>
-            <p class="santa-hint"><span lang="en">Reset frees a name if someone switched devices or picked the wrong one.</span><span lang="ru">«Сбросить» освобождает имя, если человек сменил устройство или выбрал не себя.</span></p>
+            {% if game.drawn %}
+            <p class="santa-hint"><span lang="en">Reset helps someone who switched devices: they enter their name at the link again and see their pair.</span><span lang="ru">«Сбросить» — если человек сменил устройство: он заново впишет своё имя по ссылке и увидит свою пару.</span></p>
+            {% else %}
+            <p class="santa-hint"><span lang="en">“Not to” is for couples: set it for one of the two, it works both ways.</span><span lang="ru">«Не дарит» — для пар: выбери у одного из двоих, правило работает в обе стороны.</span></p>
+            {% if let Some(error) = error %}
+            <p class="form-note" role="alert"><span lang="en">{{ error.en }}</span><span lang="ru">{{ error.ru }}</span></p>
+            {% endif %}
+            <form id="draw" method="post" action="/santa/admin/{{ admin_token }}/draw" onsubmit="return confirm(document.documentElement.lang === 'ru' ? 'Провести жеребьёвку? После неё вступить будет нельзя.' : 'Draw names now? Nobody can join after that.')">
+                <button type="submit" class="btn"><span lang="en">Draw names</span><span lang="ru">Провести жеребьёвку</span></button>
+            </form>
+            {% endif %}
         </section>
         <script>
             const link = document.getElementById("link");

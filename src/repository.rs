@@ -140,28 +140,19 @@ impl Repository {
         game_id: Uuid,
         admin_token: Uuid,
         title: &str,
-        pairs: &[(String, String)],
     ) -> Result<(), Error> {
-        let mut conn = self.pool.get().await.unwrap();
-        let tx = conn.transaction().await?;
-        tx.execute(
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
             "INSERT INTO santa_games (game_id, admin_token, title) VALUES ($1, $2, $3);",
             &[&game_id, &admin_token, &title],
         )
-        .await?;
-        for (name, recipient) in pairs {
-            tx.execute(
-                "INSERT INTO santa_participants (game_id, name, recipient) VALUES ($1, $2, $3);",
-                &[&game_id, name, recipient],
-            )
-            .await?;
-        }
-        tx.commit().await
+        .await
+        .map(|_| ())
     }
 
     pub async fn get_santa_game(&self, game_id: Uuid) -> Result<Option<SantaGame>, Error> {
         self.query_santa_game(
-            "SELECT g.game_id, g.title, p.name, p.claim_token IS NOT NULL FROM santa_games g JOIN santa_participants p USING (game_id) WHERE g.game_id = $1 ORDER BY p.name;",
+            "SELECT g.game_id, g.title, g.drawn_at IS NOT NULL, p.name, p.claim_token IS NOT NULL FROM santa_games g LEFT JOIN santa_participants p USING (game_id) WHERE g.game_id = $1 ORDER BY lower(p.name);",
             game_id,
         )
         .await
@@ -172,7 +163,7 @@ impl Repository {
         admin_token: Uuid,
     ) -> Result<Option<SantaGame>, Error> {
         self.query_santa_game(
-            "SELECT g.game_id, g.title, p.name, p.claim_token IS NOT NULL FROM santa_games g JOIN santa_participants p USING (game_id) WHERE g.admin_token = $1 ORDER BY p.name;",
+            "SELECT g.game_id, g.title, g.drawn_at IS NOT NULL, p.name, p.claim_token IS NOT NULL FROM santa_games g LEFT JOIN santa_participants p USING (game_id) WHERE g.admin_token = $1 ORDER BY lower(p.name);",
             admin_token,
         )
         .await
@@ -185,11 +176,15 @@ impl Repository {
         Ok(rows.first().map(|first| SantaGame {
             game_id: first.get(0),
             title: first.get(1),
+            drawn: first.get(2),
             people: rows
                 .iter()
-                .map(|row| SantaPerson {
-                    name: row.get(2),
-                    claimed: row.get(3),
+                .filter_map(|row| {
+                    row.get::<_, Option<String>>(3).map(|name| SantaPerson {
+                        name,
+                        claimed: row.get(4),
+                        avoid: String::new(),
+                    })
                 })
                 .collect(),
         }))
@@ -210,30 +205,89 @@ impl Repository {
         }))
     }
 
-    pub async fn claim_santa_name(
+    pub async fn join_santa_game(
         &self,
         game_id: Uuid,
         name: &str,
         token: Uuid,
     ) -> Result<bool, Error> {
         let conn = self.pool.get().await.unwrap();
-        let updated = conn
+        let joined = conn
             .execute(
-                "UPDATE santa_participants SET claim_token = $3, claimed_at = now() WHERE game_id = $1 AND name = $2 AND claim_token IS NULL;",
+                "INSERT INTO santa_participants (game_id, name, claim_token, claimed_at) SELECT game_id, $2::text, $3::uuid, now() FROM santa_games WHERE game_id = $1 AND drawn_at IS NULL FOR SHARE ON CONFLICT DO NOTHING;",
+                &[&game_id, &name, &token],
+            )
+            .await?;
+        if joined == 1 {
+            return Ok(true);
+        }
+
+        let claimed = conn
+            .execute(
+                "UPDATE santa_participants SET claim_token = $3, claimed_at = now() WHERE game_id = $1 AND lower(name) = lower($2) AND claim_token IS NULL;",
                 &[&game_id, &name, &token],
             )
             .await?;
 
-        Ok(updated == 1)
+        Ok(claimed == 1)
     }
 
-    pub async fn reset_santa_claim(&self, admin_token: Uuid, name: &str) -> Result<(), Error> {
+    pub async fn remove_santa_participant(
+        &self,
+        admin_token: Uuid,
+        name: &str,
+    ) -> Result<(), Error> {
         let conn = self.pool.get().await.unwrap();
         conn.execute(
-            "UPDATE santa_participants SET claim_token = NULL, claimed_at = NULL WHERE name = $2 AND game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1);",
+            "DELETE FROM santa_participants WHERE name = $2 AND game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1 AND drawn_at IS NULL FOR SHARE);",
+            &[&admin_token, &name],
+        )
+        .await?;
+        conn.execute(
+            "UPDATE santa_participants SET claim_token = NULL, claimed_at = NULL WHERE name = $2 AND game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1 AND drawn_at IS NOT NULL);",
             &[&admin_token, &name],
         )
         .await
         .map(|_| ())
+    }
+
+    pub async fn save_santa_draw(
+        &self,
+        game_id: Uuid,
+        pairs: &[(String, String)],
+    ) -> Result<(), Error> {
+        let mut conn = self.pool.get().await.unwrap();
+        let tx = conn.transaction().await?;
+        let started = tx
+            .execute(
+                "UPDATE santa_games SET drawn_at = now() WHERE game_id = $1 AND drawn_at IS NULL;",
+                &[&game_id],
+            )
+            .await?;
+
+        let mut names: Vec<String> = tx
+            .query(
+                "SELECT name FROM santa_participants WHERE game_id = $1;",
+                &[&game_id],
+            )
+            .await?
+            .iter()
+            .map(|row| row.get(0))
+            .collect();
+        let mut givers: Vec<&String> = pairs.iter().map(|(giver, _)| giver).collect();
+        names.sort();
+        givers.sort();
+        if started != 1 || !names.iter().eq(givers) {
+            return tx.rollback().await;
+        }
+
+        for (giver, recipient) in pairs {
+            tx.execute(
+                "UPDATE santa_participants SET recipient = $3 WHERE game_id = $1 AND name = $2;",
+                &[&game_id, giver, recipient],
+            )
+            .await?;
+        }
+        tx.commit().await
     }
 }

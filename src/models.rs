@@ -74,24 +74,25 @@ pub struct SantaText {
 pub struct SantaPerson {
     pub name: String,
     pub claimed: bool,
+    pub avoid: String,
 }
 
 pub struct SantaGame {
     pub game_id: Uuid,
     pub title: String,
+    pub drawn: bool,
     pub people: Vec<SantaPerson>,
 }
 
 pub struct SantaMe {
     pub name: String,
-    pub recipient: String,
+    pub recipient: Option<String>,
 }
 
 #[derive(Template)]
 #[template(path = "santa_new.html")]
 pub struct SantaNewTemplate {
     pub title: String,
-    pub people: String,
     pub error: Option<SantaText>,
 }
 
@@ -100,6 +101,7 @@ pub struct SantaNewTemplate {
 pub struct SantaAdminTemplate {
     pub admin_token: Uuid,
     pub game: SantaGame,
+    pub error: Option<SantaText>,
 }
 
 #[derive(Template)]
@@ -107,5 +109,7 @@ pub struct SantaAdminTemplate {
 pub struct SantaPlayTemplate {
     pub game: SantaGame,
     pub me: Option<SantaMe>,
-    pub taken: Option<String>,
+    pub can_join: bool,
+    pub name: String,
+    pub error: Option<SantaText>,
 }
