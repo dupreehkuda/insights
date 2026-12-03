@@ -45,9 +45,10 @@ async fn main() -> std::io::Result<()> {
                     .service(santa::new_game)
                     .service(santa::create_game)
                     .service(santa::admin)
-                    .service(santa::reset)
+                    .service(santa::start_draw)
+                    .service(santa::remove)
                     .service(santa::play)
-                    .service(santa::claim)
+                    .service(santa::join)
                     .service(Files::new("/static", "./static").show_files_listing())
             })
             .bind(value.to_string())?

@@ -9,13 +9,11 @@ use askama::Template;
 use log::error;
 use rand::seq::SliceRandom;
 use serde::Deserialize;
-use std::collections::HashSet;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
-struct NewGameForm {
+struct TitleForm {
     title: String,
-    people: String,
 }
 
 #[derive(Deserialize)]
@@ -47,58 +45,44 @@ fn my_token(req: &HttpRequest) -> Option<Uuid> {
         .and_then(|cookie| Uuid::parse_str(cookie.value()).ok())
 }
 
-fn text(en: String, ru: String) -> SantaText {
-    SantaText { en, ru }
+fn text(en: impl Into<String>, ru: impl Into<String>) -> SantaText {
+    SantaText {
+        en: en.into(),
+        ru: ru.into(),
+    }
 }
 
-fn plan(title: &str, people: &str) -> Result<Vec<(String, String)>, SantaText> {
-    if title.trim().is_empty() || title.trim().chars().count() > 100 {
+fn fits(value: &str, max: usize) -> bool {
+    !value.is_empty() && value.chars().count() <= max && !value.chars().any(char::is_control)
+}
+
+fn draw(people: &[String], avoid: &[(String, String)]) -> Result<Vec<(String, String)>, SantaText> {
+    if people.len() < 3 {
         return Err(text(
-            "The game name must be 1 to 100 characters.".into(),
-            "Название игры — от 1 до 100 символов.".into(),
+            "At least 3 people must join.",
+            "Нужно хотя бы 3 участника.",
         ));
     }
 
-    let mut seen = HashSet::new();
-    let mut circle = Vec::new();
-    for (group, line) in people.lines().enumerate() {
-        for name in line.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-            if name.chars().count() > 50 {
-                return Err(text(
-                    format!("Names must be 50 characters or less: {}", name),
-                    format!("Имя длиннее 50 символов: {}", name),
-                ));
-            }
-            if !seen.insert(name.to_lowercase()) {
-                return Err(text(
-                    format!("{} is on the list twice.", name),
-                    format!("{} в списке дважды.", name),
-                ));
-            }
-            circle.push((name.to_string(), group));
-        }
-    }
-
-    if !(3..=100).contains(&circle.len()) {
-        return Err(text(
-            "Add 3 to 100 people.".into(),
-            "Нужно от 3 до 100 участников.".into(),
-        ));
-    }
-
+    let banned = |a: &String, b: &String| {
+        avoid
+            .iter()
+            .any(|(x, y)| (x == a && y == b) || (x == b && y == a))
+    };
+    let mut circle = people.to_vec();
     for _ in 0..10_000 {
         circle.shuffle(&mut rand::thread_rng());
         let next = |i: usize| &circle[(i + 1) % circle.len()];
-        if (0..circle.len()).all(|i| circle[i].1 != next(i).1) {
+        if (0..circle.len()).all(|i| !banned(&circle[i], next(i))) {
             return Ok((0..circle.len())
-                .map(|i| (circle[i].0.clone(), next(i).0.clone()))
+                .map(|i| (circle[i].clone(), next(i).clone()))
                 .collect());
         }
     }
 
     Err(text(
-        "These couples make a draw impossible. Add people or split a line.".into(),
-        "С такими парами жеребьёвка не сходится. Добавь участников или разбей строку.".into(),
+        "These rules make a draw impossible. Remove some of them.",
+        "С такими правилами жеребьёвка не сходится. Убери часть правил.",
     ))
 }
 
@@ -108,31 +92,29 @@ async fn new_game() -> HttpResponse {
         StatusCode::OK,
         SantaNewTemplate {
             title: String::new(),
-            people: String::new(),
             error: None,
         },
     )
 }
 
 #[post("/santa/new")]
-async fn create_game(repo: web::Data<Repository>, form: web::Form<NewGameForm>) -> Page {
-    let form = form.into_inner();
-    let pairs = match plan(&form.title, &form.people) {
-        Ok(pairs) => pairs,
-        Err(error) => {
-            return Ok(render(
-                StatusCode::BAD_REQUEST,
-                SantaNewTemplate {
-                    title: form.title,
-                    people: form.people,
-                    error: Some(error),
-                },
-            ))
-        }
-    };
+async fn create_game(repo: web::Data<Repository>, form: web::Form<TitleForm>) -> Page {
+    let title = form.title.trim();
+    if !fits(title, 100) {
+        return Ok(render(
+            StatusCode::BAD_REQUEST,
+            SantaNewTemplate {
+                title: form.into_inner().title,
+                error: Some(text(
+                    "The game name must be 1 to 100 characters.",
+                    "Название игры — от 1 до 100 символов.",
+                )),
+            },
+        ));
+    }
 
     let admin_token = Uuid::new_v4();
-    repo.create_santa_game(Uuid::new_v4(), admin_token, form.title.trim(), &pairs)
+    repo.create_santa_game(Uuid::new_v4(), admin_token, title)
         .await
         .map_err(db_error)?;
 
@@ -149,27 +131,84 @@ async fn admin(repo: web::Data<Repository>, admin_token: web::Path<Uuid>) -> Pag
     {
         Some(game) => Ok(render(
             StatusCode::OK,
-            SantaAdminTemplate { admin_token, game },
+            SantaAdminTemplate {
+                admin_token,
+                game,
+                error: None,
+            },
         )),
         None => Ok(HttpResponse::NotFound().finish()),
     }
 }
 
-#[post("/santa/admin/{admin_token}/reset")]
-async fn reset(
+#[post("/santa/admin/{admin_token}/draw")]
+async fn start_draw(
+    repo: web::Data<Repository>,
+    admin_token: web::Path<Uuid>,
+    form: web::Form<Vec<(String, String)>>,
+) -> Page {
+    let admin_token = admin_token.into_inner();
+    let back = format!("/santa/admin/{}", admin_token);
+    let Some(mut game) = repo
+        .get_santa_game_by_admin(admin_token)
+        .await
+        .map_err(db_error)?
+    else {
+        return Ok(HttpResponse::NotFound().finish());
+    };
+    if game.drawn {
+        return Ok(see_other(back).finish());
+    }
+
+    let names: Vec<String> = game.people.iter().map(|p| p.name.clone()).collect();
+    match draw(&names, &form) {
+        Ok(pairs) => {
+            repo.save_santa_draw(game.game_id, &pairs)
+                .await
+                .map_err(db_error)?;
+            Ok(see_other(back).finish())
+        }
+        Err(error) => {
+            for person in &mut game.people {
+                person.avoid = form
+                    .iter()
+                    .find(|(giver, _)| giver == &person.name)
+                    .map(|(_, avoid)| avoid.clone())
+                    .unwrap_or_default();
+            }
+            Ok(render(
+                StatusCode::BAD_REQUEST,
+                SantaAdminTemplate {
+                    admin_token,
+                    game,
+                    error: Some(error),
+                },
+            ))
+        }
+    }
+}
+
+#[post("/santa/admin/{admin_token}/remove")]
+async fn remove(
     repo: web::Data<Repository>,
     admin_token: web::Path<Uuid>,
     form: web::Form<NameForm>,
 ) -> Page {
     let admin_token = admin_token.into_inner();
-    repo.reset_santa_claim(admin_token, &form.name)
+    repo.remove_santa_participant(admin_token, &form.name)
         .await
         .map_err(db_error)?;
 
     Ok(see_other(format!("/santa/admin/{}", admin_token)).finish())
 }
 
-async fn show(repo: &Repository, game_id: Uuid, req: &HttpRequest, taken: Option<String>) -> Page {
+async fn show(
+    repo: &Repository,
+    game_id: Uuid,
+    req: &HttpRequest,
+    name: String,
+    error: Option<SantaText>,
+) -> Page {
     let Some(game) = repo.get_santa_game(game_id).await.map_err(db_error)? else {
         return Ok(HttpResponse::NotFound().finish());
     };
@@ -177,22 +216,32 @@ async fn show(repo: &Repository, game_id: Uuid, req: &HttpRequest, taken: Option
         Some(token) => repo.get_santa_me(game_id, token).await.map_err(db_error)?,
         None => None,
     };
-    let status = if taken.is_some() {
-        StatusCode::CONFLICT
+    let can_join = !game.drawn || game.people.iter().any(|p| !p.claimed);
+    let status = if error.is_some() {
+        StatusCode::BAD_REQUEST
     } else {
         StatusCode::OK
     };
 
-    Ok(render(status, SantaPlayTemplate { game, me, taken }))
+    Ok(render(
+        status,
+        SantaPlayTemplate {
+            game,
+            me,
+            can_join,
+            name,
+            error,
+        },
+    ))
 }
 
 #[get("/santa/{game_id}")]
 async fn play(repo: web::Data<Repository>, game_id: web::Path<Uuid>, req: HttpRequest) -> Page {
-    show(&repo, game_id.into_inner(), &req, None).await
+    show(&repo, game_id.into_inner(), &req, String::new(), None).await
 }
 
 #[post("/santa/{game_id}")]
-async fn claim(
+async fn join(
     repo: web::Data<Repository>,
     game_id: web::Path<Uuid>,
     req: HttpRequest,
@@ -212,13 +261,35 @@ async fn claim(
         }
     }
 
+    let name = form.into_inner().name.trim().to_string();
+    if !fits(&name, 50) {
+        let error = text(
+            "Your name must be 1 to 50 characters.",
+            "Имя — от 1 до 50 символов.",
+        );
+        return show(&repo, game_id, &req, name, Some(error)).await;
+    }
+
     let token = Uuid::new_v4();
     if !repo
-        .claim_santa_name(game_id, &form.name, token)
+        .join_santa_game(game_id, &name, token)
         .await
         .map_err(db_error)?
     {
-        return show(&repo, game_id, &req, Some(form.into_inner().name)).await;
+        let error = match repo.get_santa_game(game_id).await.map_err(db_error)? {
+            Some(game) if !game.drawn => text(
+                format!(
+                    "{} has already joined. If that's not you, add a last-name initial.",
+                    name
+                ),
+                format!(
+                    "{} уже в игре. Если это не ты, добавь первую букву фамилии.",
+                    name
+                ),
+            ),
+            _ => text("The draw has already happened.", "Жеребьёвка уже прошла."),
+        };
+        return show(&repo, game_id, &req, name, Some(error)).await;
     }
 
     let cookie = Cookie::build("santa", token.to_string())
@@ -234,25 +305,42 @@ async fn claim(
 
 #[cfg(test)]
 mod tests {
-    use super::plan;
+    use super::draw;
     use std::collections::HashSet;
 
+    fn names(list: &str) -> Vec<String> {
+        list.split(' ').map(String::from).collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    }
+
     #[test]
-    fn draws_one_gift_per_person_and_keeps_couples_apart() {
-        let people = "Аня, Петя\nСоня,Даня\n\nМаша , Миша\nОля\nКоля\nТоня\nВаня\n";
-        let couples = [("Аня", "Петя"), ("Соня", "Даня"), ("Маша", "Миша")];
+    fn draws_one_gift_per_person_and_follows_the_rules() {
+        let people = names("Аня Петя Соня Даня Маша Миша Оля Коля Тоня Ваня");
+        let avoid = pairs(&[
+            ("Аня", "Петя"),
+            ("Даня", "Соня"),
+            ("Маша", "Миша"),
+            ("Петя", "Соня"),
+            ("Оля", ""),
+            ("Кто-то", "Коля"),
+        ]);
 
         for _ in 0..1000 {
-            let pairs = plan("Новый год", people).ok().expect("draw");
-            let givers: HashSet<_> = pairs.iter().map(|(giver, _)| giver).collect();
-            let receivers: HashSet<_> = pairs.iter().map(|(_, receiver)| receiver).collect();
+            let result = draw(&people, &avoid).ok().expect("draw");
+            let givers: HashSet<_> = result.iter().map(|(giver, _)| giver).collect();
+            let receivers: HashSet<_> = result.iter().map(|(_, receiver)| receiver).collect();
 
-            assert_eq!(pairs.len(), 10);
+            assert_eq!(result.len(), 10);
             assert_eq!(givers.len(), 10);
             assert_eq!(givers, receivers);
-            for (giver, receiver) in &pairs {
+            for (giver, receiver) in &result {
                 assert_ne!(giver, receiver);
-                assert!(!couples
+                assert!(!avoid
                     .iter()
                     .any(|(a, b)| (giver == a && receiver == b) || (giver == b && receiver == a)));
             }
@@ -260,11 +348,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_lists_that_cannot_be_drawn() {
-        assert!(plan("Новый год", "Аня, Петя\nСоня").is_err());
-        assert!(plan("Новый год", "Аня\nПетя").is_err());
-        assert!(plan("Новый год", "Аня\nаня\nПетя").is_err());
-        assert!(plan(" ", "Аня\nПетя\nСоня").is_err());
-        assert!(plan("Новый год", &format!("{}\nПетя\nСоня", "а".repeat(51))).is_err());
+    fn refuses_draws_that_cannot_work() {
+        assert!(draw(&names("Аня Петя"), &[]).is_err());
+        assert!(draw(&names("Аня Петя Соня"), &pairs(&[("Аня", "Петя")])).is_err());
     }
 }
