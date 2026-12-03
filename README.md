@@ -12,6 +12,6 @@ Check the link converter with `node --test tests/restore-link.test.mjs`.
 
 `/santa/new` runs a Secret Santa. The organizer creates a game, gets a private
 admin page and one link for the chat. Whoever wants to play enters their name at
-that link (one name per device). The organizer then marks couples that must not
-draw each other and draws names; everyone sees only their recipient at the same
-link. Check the draw with `cargo test`.
+that link (one name per device). The organizer adds rules for who must not
+draw whom (e.g. couples) and draws names; everyone sees only their recipient at
+the same link. Check the draw with `cargo test`.
