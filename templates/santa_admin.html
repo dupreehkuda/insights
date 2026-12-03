@@ -85,7 +85,7 @@
         </section>
         <script>
             const link = document.getElementById("link");
-            link.value = location.origin + link.value;
+            link.value = location.origin + link.defaultValue;
             document.getElementById("copy").addEventListener("click", () => {
                 link.select();
                 if (navigator.clipboard) navigator.clipboard.writeText(link.value); else document.execCommand("copy");
