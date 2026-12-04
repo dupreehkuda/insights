@@ -18,7 +18,7 @@
 </head>
 <body>
 <div class="aurora" aria-hidden="true"></div>
-<div class="snow" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="snow" aria-hidden="true"></div>
 <div class="shell">
     <header class="top rise">
         <span class="wordmark">insights</span>
@@ -32,6 +32,27 @@
     document.getElementById("lang").addEventListener("click", () => {
         localStorage.lang = document.documentElement.lang = document.documentElement.lang === "ru" ? "en" : "ru";
     });
+
+    for (const input of document.querySelectorAll("input[data-link]")) input.value = location.origin + input.defaultValue;
+    document.addEventListener("click", (e) => {
+        const button = e.target.closest("[data-copy]");
+        if (!button) return;
+        const input = document.getElementById(button.dataset.copy);
+        input.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(input.value); else document.execCommand("copy");
+    });
+
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const snow = document.querySelector(".snow");
+        const rand = (a, b) => a + Math.random() * (b - a);
+        for (let k = Math.min(110, Math.round(innerWidth / 11) + 20); k > 0; k--) {
+            const depth = Math.random() ** 2;
+            const fall = rand(9, 14) - depth * 5;
+            const flake = document.createElement("i");
+            flake.style.cssText = `--x:${rand(-5, 105)}%; --size:${3 + depth * 9}px; --alpha:${.35 + depth * .6}; --fall:${fall}s; --delay:${-rand(0, fall)}s; --sway:${rand(2.5, 5)}s; --swing:${rand(6, 22) * (.4 + depth)}px; --drift:${rand(-30, 60)}px`;
+            snow.append(flake);
+        }
+    }
 </script>
 </body>
 </html>

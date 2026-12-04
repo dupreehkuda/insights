@@ -152,7 +152,7 @@ impl Repository {
 
     pub async fn get_santa_game(&self, game_id: Uuid) -> Result<Option<SantaGame>, Error> {
         self.query_santa_game(
-            "SELECT g.game_id, g.title, g.drawn_at IS NOT NULL, p.name, p.claim_token IS NOT NULL FROM santa_games g LEFT JOIN santa_participants p USING (game_id) WHERE g.game_id = $1 ORDER BY lower(p.name);",
+            "SELECT g.game_id, g.title, g.drawn_at IS NOT NULL, p.name, p.claim_token IS NOT NULL, p.group_name FROM santa_games g LEFT JOIN santa_participants p USING (game_id) WHERE g.game_id = $1 ORDER BY lower(p.name);",
             game_id,
         )
         .await
@@ -163,7 +163,7 @@ impl Repository {
         admin_token: Uuid,
     ) -> Result<Option<SantaGame>, Error> {
         self.query_santa_game(
-            "SELECT g.game_id, g.title, g.drawn_at IS NOT NULL, p.name, p.claim_token IS NOT NULL FROM santa_games g LEFT JOIN santa_participants p USING (game_id) WHERE g.admin_token = $1 ORDER BY lower(p.name);",
+            "SELECT g.game_id, g.title, g.drawn_at IS NOT NULL, p.name, p.claim_token IS NOT NULL, p.group_name FROM santa_games g LEFT JOIN santa_participants p USING (game_id) WHERE g.admin_token = $1 ORDER BY lower(p.name);",
             admin_token,
         )
         .await
@@ -193,6 +193,7 @@ impl Repository {
                     row.get::<_, Option<String>>(3).map(|name| SantaPerson {
                         name,
                         claimed: row.get(4),
+                        group: row.get(5),
                     })
                 })
                 .collect(),
@@ -240,28 +241,72 @@ impl Repository {
         let conn = self.pool.get().await.unwrap();
         let row = conn
             .query_opt(
-                "SELECT name, recipient FROM santa_participants WHERE game_id = $1 AND claim_token = $2;",
+                "SELECT p.name, p.wish, p.recipient, COALESCE(r.wish, '') FROM santa_participants p LEFT JOIN santa_participants r ON r.game_id = p.game_id AND r.name = p.recipient WHERE p.game_id = $1 AND p.claim_token = $2;",
                 &[&game_id, &token],
             )
             .await?;
 
         Ok(row.map(|row| SantaMe {
             name: row.get(0),
-            recipient: row.get(1),
+            token,
+            wish: row.get(1),
+            recipient: row.get(2),
+            recipient_wish: row.get(3),
         }))
+    }
+
+    pub async fn set_santa_wish(
+        &self,
+        game_id: Uuid,
+        token: Uuid,
+        wish: &str,
+    ) -> Result<(), Error> {
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE santa_participants SET wish = $3 WHERE game_id = $1 AND claim_token = $2;",
+            &[&game_id, &token, &wish],
+        )
+        .await
+        .map(|_| ())
+    }
+
+    pub async fn rename_santa_game(&self, admin_token: Uuid, title: &str) -> Result<(), Error> {
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE santa_games SET title = $2 WHERE admin_token = $1;",
+            &[&admin_token, &title],
+        )
+        .await
+        .map(|_| ())
+    }
+
+    pub async fn set_santa_group(
+        &self,
+        admin_token: Uuid,
+        name: &str,
+        group: &str,
+    ) -> Result<(), Error> {
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "UPDATE santa_participants p SET group_name = COALESCE((SELECT o.group_name FROM santa_participants o WHERE o.game_id = p.game_id AND o.group_name <> '' AND lower(o.group_name) = lower($3) LIMIT 1), $3) WHERE p.name = $2 AND p.game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1 AND drawn_at IS NULL);",
+            &[&admin_token, &name, &group],
+        )
+        .await
+        .map(|_| ())
     }
 
     pub async fn join_santa_game(
         &self,
         game_id: Uuid,
         name: &str,
+        wish: &str,
         token: Uuid,
     ) -> Result<bool, Error> {
         let conn = self.pool.get().await.unwrap();
         let joined = conn
             .execute(
-                "INSERT INTO santa_participants (game_id, name, claim_token, claimed_at) SELECT game_id, $2::text, $3::uuid, now() FROM santa_games WHERE game_id = $1 AND drawn_at IS NULL FOR SHARE ON CONFLICT DO NOTHING;",
-                &[&game_id, &name, &token],
+                "INSERT INTO santa_participants (game_id, name, claim_token, claimed_at, wish) SELECT game_id, $2::text, $3::uuid, now(), $4::text FROM santa_games WHERE game_id = $1 AND drawn_at IS NULL FOR SHARE ON CONFLICT DO NOTHING;",
+                &[&game_id, &name, &token, &wish],
             )
             .await?;
         if joined == 1 {

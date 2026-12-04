@@ -6,11 +6,34 @@
         {% if let Some(recipient) = me.recipient %}
         <p class="lead rise"><span lang="en">{{ me.name }}, you're giving a gift to</span><span lang="ru">{{ me.name }}, ты даришь подарок</span></p>
         <div class="card rise"><p class="card-text" data-size="xl">{{ recipient }}</p></div>
-        <p class="santa-hint rise"><span lang="en">Keep it secret.</span><span lang="ru">Никому не говори.</span></p>
+        <section class="rise">
+            <h2 class="santa-h2"><span lang="en">Their wishlist</span><span lang="ru">Вишлист получателя</span></h2>
+            {% if gift_wish.is_empty() %}
+            <p class="santa-hint"><span lang="en">Empty so far. Check back later: a wishlist can be filled in at any time.</span><span lang="ru">Пока пусто. Загляни позже: вишлист можно дополнить в любой момент.</span></p>
+            {% else %}
+            <p class="santa-wish">{% for part in gift_wish %}{% if part.link %}<a href="{{ part.text }}" target="_blank" rel="noopener noreferrer">{{ part.text }}</a>{% else %}{{ part.text }}{% endif %}{% endfor %}</p>
+            {% endif %}
+            <p class="santa-hint"><span lang="en">Keep it secret.</span><span lang="ru">Никому не говори.</span></p>
+        </section>
         {% else %}
         <p class="lead rise"><span lang="en">{{ me.name }}, you're in.</span><span lang="ru">{{ me.name }}, ты в игре.</span></p>
-        <p class="santa-hint rise"><span lang="en">Names haven't been drawn yet. Come back to this link later: it will show whom you give a gift to. This device remembers you.</span><span lang="ru">Жеребьёвки ещё не было. Загляни по этой ссылке позже — тут появится, кому ты даришь. Это устройство тебя запомнило.</span></p>
+        <p class="santa-hint rise"><span lang="en">Names haven't been drawn yet. Come back later: this page will show whom you give a gift to.</span><span lang="ru">Жеребьёвки ещё не было. Загляни позже — тут появится, кому ты даришь.</span></p>
         {% endif %}
+        <section class="rise">
+            <h2 class="santa-h2"><span lang="en">Your wishlist</span><span lang="ru">Твой вишлист</span></h2>
+            <form method="post" action="/santa/{{ game.game_id }}/wish">
+                <div class="card santa-card"><textarea name="wish" rows="4" maxlength="2000" aria-label="Wishlist / Вишлист">{{ me.wish }}</textarea></div>
+                <p class="santa-hint"><span lang="en">Only your Santa sees it. Links work. You can change it at any time.</span><span lang="ru">Его увидит только твой Санта. Ссылки работают. Менять можно в любой момент.</span></p>
+                <button type="submit" class="btn btn-ghost"><span lang="en">Save wishlist</span><span lang="ru">Сохранить вишлист</span></button>
+                {% if saved %}<span class="santa-saved" role="status"><span lang="en">Saved</span><span lang="ru">Сохранено</span></span>{% endif %}
+            </form>
+        </section>
+        <section class="rise">
+            <h2 class="santa-h2"><span lang="en">Your personal link</span><span lang="ru">Твоя личная ссылка</span></h2>
+            <div class="card santa-card"><input id="link" readonly data-link value="/santa/{{ game.game_id }}?key={{ me.token }}" aria-label="Personal link / Личная ссылка"></div>
+            <button type="button" class="btn btn-ghost" data-copy="link"><span lang="en">Copy link</span><span lang="ru">Скопировать ссылку</span></button>
+            <p class="santa-hint"><span lang="en">Save it somewhere: it opens your page on another device or after you clear your history. Don't share it: it shows whom you give a gift to.</span><span lang="ru">Сохрани её себе: по ней твоя страница откроется на другом устройстве или после очистки истории. Никому не показывай: по ней видно, кому ты даришь.</span></p>
+        </section>
         {% else if can_join %}
         <p class="lead rise">
             {% if game.drawn %}
@@ -22,6 +45,11 @@
         <form method="post" class="rise">
             <label class="santa-label" for="name"><span lang="en">Your name</span><span lang="ru">Твоё имя</span></label>
             <div class="card santa-card"><input id="name" name="name" maxlength="50" required autocomplete="given-name" value="{{ name }}"></div>
+            {% if !game.drawn %}
+            <label class="santa-label" for="wish"><span lang="en">Wishlist</span><span lang="ru">Вишлист</span></label>
+            <div class="card santa-card"><textarea id="wish" name="wish" rows="4" maxlength="2000" aria-describedby="wishHint">{{ wish }}</textarea></div>
+            <p class="santa-hint" id="wishHint"><span lang="en">What you'd like to get. Only your Santa sees it. Links work. You can fill it in later.</span><span lang="ru">Что тебе хотелось бы получить. Увидит только твой Санта. Ссылки работают. Можно заполнить позже.</span></p>
+            {% endif %}
             {% if let Some(error) = error %}
             <p class="form-note" role="alert"><span lang="en">{{ error.en }}</span><span lang="ru">{{ error.ru }}</span></p>
             {% endif %}
@@ -33,9 +61,9 @@
         {% if !game.drawn && !game.people.is_empty() %}
         <section class="rise">
             <h2 class="santa-h2"><span lang="en">Already in</span><span lang="ru">Уже в игре</span> · {{ game.people.len() }}</h2>
-            <ul class="santa-chips">
-                {% for person in game.people %}<li>{{ person.name }}</li>{% endfor %}
-            </ul>
+            <div class="santa-chips">
+                {% for person in game.people %}<span class="santa-chip">{{ person.name }}</span>{% endfor %}
+            </div>
         </section>
         {% endif %}
 {% endblock %}

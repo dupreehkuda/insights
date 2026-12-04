@@ -74,6 +74,17 @@ pub struct SantaText {
 pub struct SantaPerson {
     pub name: String,
     pub claimed: bool,
+    pub group: String,
+}
+
+pub struct SantaGroup {
+    pub name: String,
+    pub people: Vec<String>,
+}
+
+pub struct WishPart {
+    pub text: String,
+    pub link: bool,
 }
 
 pub struct SantaRule {
@@ -91,7 +102,10 @@ pub struct SantaGame {
 
 pub struct SantaMe {
     pub name: String,
+    pub token: Uuid,
+    pub wish: String,
     pub recipient: Option<String>,
+    pub recipient_wish: String,
 }
 
 #[derive(Template)]
@@ -106,6 +120,8 @@ pub struct SantaNewTemplate {
 pub struct SantaAdminTemplate {
     pub admin_token: Uuid,
     pub game: SantaGame,
+    pub groups: Vec<SantaGroup>,
+    pub loners: Vec<String>,
     pub error: Option<SantaText>,
 }
 
@@ -116,5 +132,8 @@ pub struct SantaPlayTemplate {
     pub me: Option<SantaMe>,
     pub can_join: bool,
     pub name: String,
+    pub wish: String,
+    pub gift_wish: Vec<WishPart>,
+    pub saved: bool,
     pub error: Option<SantaText>,
 }
