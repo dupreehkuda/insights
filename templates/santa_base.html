@@ -33,6 +33,8 @@
         localStorage.lang = document.documentElement.lang = document.documentElement.lang === "ru" ? "en" : "ru";
     });
 
+    document.addEventListener("toggle", (e) => { if (e.target.open) e.target.querySelector("input").select(); }, true);
+
     for (const input of document.querySelectorAll("input[data-link]")) input.value = location.origin + input.defaultValue;
     document.addEventListener("click", (e) => {
         const button = e.target.closest("[data-copy]");

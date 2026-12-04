@@ -283,13 +283,14 @@ impl Repository {
     pub async fn set_santa_group(
         &self,
         admin_token: Uuid,
-        name: &str,
         group: &str,
+        people: &[String],
+        replace: bool,
     ) -> Result<(), Error> {
         let conn = self.pool.get().await.unwrap();
         conn.execute(
-            "UPDATE santa_participants p SET group_name = COALESCE((SELECT o.group_name FROM santa_participants o WHERE o.game_id = p.game_id AND o.group_name <> '' AND lower(o.group_name) = lower($3) LIMIT 1), $3) WHERE p.name = $2 AND p.game_id = (SELECT game_id FROM santa_games WHERE admin_token = $1 AND drawn_at IS NULL);",
-            &[&admin_token, &name, &group],
+            "UPDATE santa_participants p SET group_name = CASE WHEN p.name = ANY($3) THEN g.name ELSE '' END FROM (SELECT s.game_id, COALESCE((SELECT o.group_name FROM santa_participants o WHERE o.game_id = s.game_id AND lower(o.group_name) = lower($2::text) LIMIT 1), $2::text) AS name FROM santa_games s WHERE s.admin_token = $1 AND s.drawn_at IS NULL) g WHERE p.game_id = g.game_id AND (p.name = ANY($3) OR ($4 AND p.group_name = g.name));",
+            &[&admin_token, &group, &people, &replace],
         )
         .await
         .map(|_| ())

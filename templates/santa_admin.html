@@ -1,7 +1,14 @@
 {% extends "santa_base.html" %}
 {% block title %}{{ game.title }}{% endblock %}
 {% block main %}
-        <h1 class="rise">{{ game.title }}</h1>
+        <h1 class="rise santa-title">{{ game.title }}</h1>
+        <details class="santa-rename rise">
+            <summary class="santa-reset"><span class="santa-closed"><span lang="en">Rename</span><span lang="ru">Переименовать</span></span><span class="santa-open"><span lang="en">Cancel</span><span lang="ru">Отмена</span></span></summary>
+            <form method="post" action="/santa/admin/{{ admin_token }}/title">
+                <div class="card santa-card"><input name="title" maxlength="100" required autocomplete="off" value="{{ game.title }}" aria-label="Game name / Название игры"></div>
+                <button type="submit" class="btn btn-ghost"><span lang="en">Save name</span><span lang="ru">Сохранить название</span></button>
+            </form>
+        </details>
         {% if let Some(error) = error %}
         <p class="form-note santa-alert rise" role="alert"><span lang="en">{{ error.en }}</span><span lang="ru">{{ error.ru }}</span></p>
         {% endif %}
@@ -21,7 +28,7 @@
             <button type="button" class="btn btn-ghost" data-copy="link"><span lang="en">Copy link</span><span lang="ru">Скопировать ссылку</span></button>
             <p class="santa-hint"><span lang="en">Bookmark this page: there is no other way back to it.</span><span lang="ru">Сохрани адрес этой страницы: другого входа в неё нет.</span></p>
         </section>
-        <section class="rise">
+        <section class="rise" id="players">
             <h2 class="santa-h2"><span lang="en">Players</span><span lang="ru">Участники</span> · {{ game.people.len() }}</h2>
             {% if game.people.is_empty() %}
             <p class="santa-hint"><span lang="en">Nobody has joined yet.</span><span lang="ru">Пока никто не вступил.</span></p>
@@ -45,41 +52,55 @@
             {% endif %}
         </section>
         {% if !game.drawn || !groups.is_empty() %}
-        <section class="rise">
+        <section class="rise" id="groups">
             <h2 class="santa-h2"><span lang="en">Groups</span><span lang="ru">Группы</span> · {{ groups.len() }}</h2>
             <p class="santa-hint"><span lang="en">For people who only know each other: names are drawn separately inside each group. Everyone without a group plays together.</span><span lang="ru">Для тех, кто знаком только между собой: жеребьёвка идёт отдельно внутри каждой группы. Все, кто без группы, играют между собой.</span></p>
-            <ul class="santa-list">
-                {% for group in groups %}
-                <li>
-                    <span class="santa-name">{{ group.name }}</span>
-                    <span class="santa-chips">
-                        {% for name in group.people %}
-                        <form method="post" action="/santa/admin/{{ admin_token }}/group" class="santa-chip">{{ name }}{% if !game.drawn %}<button name="name" value="{{ name }}" aria-label="Remove from group / Убрать из группы">✕</button>{% endif %}</form>
-                        {% endfor %}
-                    </span>
-                </li>
-                {% endfor %}
-                {% if !groups.is_empty() && !loners.is_empty() %}
-                <li>
-                    <span class="santa-status"><span lang="en">No group</span><span lang="ru">Без группы</span></span>
-                    <span class="santa-chips">{% for name in loners %}<span class="santa-chip">{{ name }}</span>{% endfor %}</span>
-                </li>
+            {% for group in groups %}
+            {% if game.drawn %}
+            <div class="card santa-group">
+                <h3>{{ group.name }}</h3>
+                <div class="santa-chips">{% for name in group.people %}<span class="santa-chip">{{ name }}</span>{% endfor %}</div>
+            </div>
+            {% else %}
+            <form method="post" action="/santa/admin/{{ admin_token }}/group" class="card santa-group" autocomplete="off">
+                <input type="hidden" name="group" value="{{ group.name }}">
+                <div class="santa-group-head">
+                    <h3>{{ group.name }}</h3>
+                    <button class="santa-reset" form="disband{{ loop.index }}"><span lang="en">Delete group</span><span lang="ru">Удалить группу</span></button>
+                </div>
+                <div class="santa-chips">
+                    {% for name in group.people %}<label class="santa-pick"><input type="checkbox" name="people" value="{{ name }}" checked><span>{{ name }}</span></label>{% endfor %}
+                    {% for name in loners %}<label class="santa-pick"><input type="checkbox" name="people" value="{{ name }}"><span>{{ name }}</span></label>{% endfor %}
+                </div>
+                {% if group.people.len() == 1 %}
+                <p class="santa-hint"><span lang="en">Pick at least one more person: a group of one has nobody to give to.</span><span lang="ru">Отметь ещё хотя бы одного: одному в группе некому дарить.</span></p>
                 {% endif %}
-            </ul>
-            {% if !game.drawn && !game.people.is_empty() %}
-            <form method="post" action="/santa/admin/{{ admin_token }}/group" class="santa-rule-form">
-                <select name="name" aria-label="Player / Участник">
-                    {% for person in game.people %}<option>{{ person.name }}</option>{% endfor %}
-                </select>
-                <span><span lang="en">to group</span><span lang="ru">в группу</span></span>
-                <input name="group" list="groups" maxlength="50" required autocomplete="off" aria-label="Group name / Название группы">
-                <datalist id="groups">{% for group in groups %}<option value="{{ group.name }}">{% endfor %}</datalist>
-                <button type="submit" class="santa-reset santa-add"><span lang="en">Add to group</span><span lang="ru">Добавить в группу</span></button>
+                <button type="submit" class="btn santa-go santa-save"><span lang="en">Save group</span><span lang="ru">Сохранить группу</span></button>
             </form>
+            <form method="post" action="/santa/admin/{{ admin_token }}/group" id="disband{{ loop.index }}" hidden><input type="hidden" name="group" value="{{ group.name }}"></form>
+            {% endif %}
+            {% endfor %}
+            {% if !game.drawn %}
+            {% if game.people.is_empty() %}
+            <p class="santa-hint"><span lang="en">You can make groups once somebody joins.</span><span lang="ru">Группы можно собрать, когда кто-нибудь вступит.</span></p>
+            {% else if loners.is_empty() %}
+            <p class="santa-hint"><span lang="en">Everyone is in a group already. To make a new one, take somebody out of theirs first.</span><span lang="ru">Все уже в группах. Чтобы собрать новую, сначала убери кого-нибудь из существующей.</span></p>
+            {% else %}
+            <form method="post" action="/santa/admin/{{ admin_token }}/group" class="card santa-group santa-group-new" autocomplete="off">
+                <div class="santa-field">
+                    <input id="group" name="group" maxlength="50" required placeholder=" ">
+                    <label for="group"><span lang="en">New group name</span><span lang="ru">Название новой группы</span></label>
+                </div>
+                <div class="santa-chips">
+                    {% for name in loners %}<label class="santa-pick"><input type="checkbox" name="people" value="{{ name }}"><span>{{ name }}</span></label>{% endfor %}
+                </div>
+                <button type="submit" name="create" value="1" class="btn santa-go"><span lang="en">Create group</span><span lang="ru">Создать группу</span></button>
+            </form>
+            {% endif %}
             {% endif %}
         </section>
         {% endif %}
-        <section class="rise">
+        <section class="rise" id="rules">
             <h2 class="santa-h2"><span lang="en">Rules</span><span lang="ru">Правила</span> · {{ game.rules.len() }}</h2>
             <p class="santa-hint"><span lang="en">Who must not draw whom, e.g. couples. A rule works both ways.</span><span lang="ru">Кто кому не дарит, например пары. Правило работает в обе стороны.</span></p>
             {% if game.rules.is_empty() %}
@@ -117,12 +138,5 @@
                 <button type="submit" class="btn santa-draw"><span lang="en">Draw names</span><span lang="ru">Провести жеребьёвку</span></button>
             </form>
             {% endif %}
-        </section>
-        <section class="rise">
-            <h2 class="santa-h2"><span lang="en">Game name</span><span lang="ru">Название игры</span></h2>
-            <form method="post" action="/santa/admin/{{ admin_token }}/title" class="santa-rule-form">
-                <input class="santa-wide" name="title" maxlength="100" required autocomplete="off" value="{{ game.title }}" aria-label="Game name / Название игры">
-                <button type="submit" class="santa-reset santa-add"><span lang="en">Rename</span><span lang="ru">Переименовать</span></button>
-            </form>
         </section>
 {% endblock %}
