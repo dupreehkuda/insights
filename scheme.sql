@@ -41,3 +41,6 @@ CREATE TABLE IF NOT EXISTS "santa_rules" (
                                              "second" text NOT NULL,
                                              PRIMARY KEY ("game_id", "first", "second")
 );
+
+ALTER TABLE "santa_participants" ADD COLUMN IF NOT EXISTS "wish" text NOT NULL DEFAULT '';
+ALTER TABLE "santa_participants" ADD COLUMN IF NOT EXISTS "group_name" text NOT NULL DEFAULT '';

@@ -40,7 +40,7 @@
 .santa-rule { overflow-wrap: anywhere; }
 .santa-rule b { font-weight: 700; }
 .santa-rule-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 18px; color: var(--fg-mute); font-size: 14px; font-weight: 600; }
-.santa-rule-form select, .santa-reset {
+.santa-rule-form select, .santa-rule-form input, .santa-reset {
     padding: 9px 14px;
     border: 0;
     border-radius: 999px;
@@ -50,14 +50,25 @@
     font: 600 13px/1 var(--body);
     cursor: pointer;
 }
-.santa-rule-form select { min-width: 12em; max-width: 100%; padding: 13px 16px; font-size: 15px; }
+.santa-rule-form select, .santa-rule-form input { min-width: 12em; max-width: 100%; padding: 13px 16px; font-size: 15px; }
+.santa-rule-form input { cursor: text; outline: 0; }
+.santa-rule-form input:focus { box-shadow: inset 0 0 0 1px var(--lime); }
+.santa-wide { flex: 1 1 16em; }
 .santa-add { padding: 13px 18px; font-size: 14px; }
 .santa-draw { margin-top: 36px; }
+.santa-alert { margin: 0 0 24px; }
+.santa-saved { margin-left: 14px; color: var(--fg-mute); font-size: 14px; font-weight: 600; }
+.santa-wish { margin: 0; font-size: 18px; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.santa-wish a { color: inherit; text-decoration: underline; text-decoration-color: var(--lime); text-underline-offset: 3px; }
 @media (max-width: 600px) {
-    .santa-rule-form select, .santa-add { flex: 1 1 100%; }
+    .santa-rule-form select, .santa-rule-form input, .santa-add { flex: 1 1 100%; }
+    .santa-saved { display: block; margin: 12px 0 0; }
 }
-.santa-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.santa-chips li {
+.santa-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.santa-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     padding: 9px 15px;
     border-radius: 999px;
     background: var(--chip);
@@ -66,25 +77,23 @@
     font-weight: 600;
     overflow-wrap: anywhere;
 }
+.santa-chip button { padding: 0; border: 0; background: none; color: var(--fg-mute); font: inherit; cursor: pointer; }
+.santa-chip button:hover { color: var(--fg); }
 
-.snow { --flake: rgba(255,255,255,.85); position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
-:root[data-theme="light"] .snow { --flake: rgba(140,160,205,.75); }
+.snow { --flake: #fff; position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+:root[data-theme="light"] .snow { --flake: #8fa3cf; }
 .snow i {
     position: absolute;
-    top: calc(-1 * var(--s));
-    right: 0;
-    bottom: 0;
-    left: 0;
-    background-image:
-        radial-gradient(circle at 12% 18%, var(--flake) var(--r), transparent calc(var(--r) + 1px)),
-        radial-gradient(circle at 58% 44%, var(--flake) var(--r), transparent calc(var(--r) + 1px)),
-        radial-gradient(circle at 84% 82%, var(--flake) var(--r), transparent calc(var(--r) + 1px)),
-        radial-gradient(circle at 33% 71%, var(--flake) calc(var(--r) * .7), transparent calc(var(--r) * .7 + 1px));
-    background-size: var(--s) var(--s);
-    animation: snow var(--t) linear infinite;
+    top: -14px;
+    left: var(--x);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--flake) 0 30%, transparent 70%);
+    opacity: var(--alpha);
+    animation:
+        snow-fall var(--fall) linear var(--delay) infinite,
+        snow-sway var(--sway) ease-in-out var(--delay) infinite alternate;
 }
-.snow i:nth-child(1) { --s: 170px; --r: 1px; --t: 9s; opacity: .6; }
-.snow i:nth-child(2) { --s: 280px; --r: 1.6px; --t: 11s; opacity: .8; }
-.snow i:nth-child(3) { --s: 420px; --r: 2.4px; --t: 13s; }
-@keyframes snow { to { transform: translateY(var(--s)); } }
-@media (prefers-reduced-motion: reduce) { .snow i { animation: none; } }
+@keyframes snow-fall { to { transform: translate(var(--drift), calc(100vh + 28px)); } }
+@keyframes snow-sway { from { translate: calc(var(--swing) * -1) 0; } to { translate: var(--swing) 0; } }
