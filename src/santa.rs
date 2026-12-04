@@ -44,13 +44,6 @@ struct WishForm {
 }
 
 #[derive(Deserialize)]
-struct GroupForm {
-    name: String,
-    #[serde(default)]
-    group: String,
-}
-
-#[derive(Deserialize)]
 struct PlayQuery {
     key: Option<String>,
     saved: Option<String>,
@@ -282,8 +275,8 @@ async fn admin_page(repo: &Repository, admin_token: Uuid, error: Option<SantaTex
     ))
 }
 
-fn back_to_admin(admin_token: Uuid) -> Page {
-    Ok(see_other(format!("/santa/admin/{}", admin_token)).finish())
+fn back_to_admin(admin_token: Uuid, section: &str) -> Page {
+    Ok(see_other(format!("/santa/admin/{}{}", admin_token, section)).finish())
 }
 
 #[get("/santa/admin/{admin_token}")]
@@ -312,7 +305,7 @@ async fn start_draw(repo: web::Data<Repository>, admin_token: web::Path<Uuid>) -
         }
     }
 
-    back_to_admin(admin_token)
+    back_to_admin(admin_token, "")
 }
 
 #[post("/santa/admin/{admin_token}/title")]
@@ -330,29 +323,43 @@ async fn rename(
         .await
         .map_err(db_error)?;
 
-    back_to_admin(admin_token)
+    back_to_admin(admin_token, "")
 }
 
 #[post("/santa/admin/{admin_token}/group")]
 async fn set_group(
     repo: web::Data<Repository>,
     admin_token: web::Path<Uuid>,
-    form: web::Form<GroupForm>,
+    form: web::Form<Vec<(String, String)>>,
 ) -> Page {
     let admin_token = admin_token.into_inner();
-    let group = form.group.trim();
-    if !group.is_empty() && !fits(group, 50) {
+    let values = |key: &str| -> Vec<String> {
+        form.iter()
+            .filter(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+            .collect()
+    };
+    let group = values("group").concat();
+    let group = group.trim();
+    let people = values("people");
+    let create = !values("create").is_empty();
+
+    if !fits(group, 50) {
         let error = text(
-            "A group name can be up to 50 characters.",
-            "Название группы — до 50 символов.",
+            "A group name must be 1 to 50 characters.",
+            "Название группы — от 1 до 50 символов.",
         );
         return admin_page(&repo, admin_token, Some(error)).await;
     }
-    repo.set_santa_group(admin_token, &form.name, group)
+    if create && people.is_empty() {
+        let error = text("Pick who is in the group.", "Отметь, кто входит в группу.");
+        return admin_page(&repo, admin_token, Some(error)).await;
+    }
+    repo.set_santa_group(admin_token, group, &people, !create)
         .await
         .map_err(db_error)?;
 
-    back_to_admin(admin_token)
+    back_to_admin(admin_token, "#groups")
 }
 
 #[post("/santa/admin/{admin_token}/rules")]
@@ -376,7 +383,7 @@ async fn add_rule(
         .await
         .map_err(db_error)?;
 
-    back_to_admin(admin_token)
+    back_to_admin(admin_token, "#rules")
 }
 
 #[post("/santa/admin/{admin_token}/rules/delete")]
@@ -390,7 +397,7 @@ async fn delete_rule(
         .await
         .map_err(db_error)?;
 
-    back_to_admin(admin_token)
+    back_to_admin(admin_token, "#rules")
 }
 
 #[post("/santa/admin/{admin_token}/remove")]
@@ -404,7 +411,7 @@ async fn remove(
         .await
         .map_err(db_error)?;
 
-    back_to_admin(admin_token)
+    back_to_admin(admin_token, "#players")
 }
 
 async fn show(

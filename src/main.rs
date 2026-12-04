@@ -7,6 +7,7 @@ mod santa;
 mod service;
 
 use actix_files::Files;
+use actix_web::middleware::DefaultHeaders;
 use actix_web::{web, App, HttpServer};
 use dotenv::dotenv;
 use std::env;
@@ -33,6 +34,7 @@ async fn main() -> std::io::Result<()> {
         Ok(value) => {
             HttpServer::new(move || {
                 App::new()
+                    .wrap(DefaultHeaders::new().add(("Cache-Control", "no-cache")))
                     .app_data(web::Data::new(service.clone()))
                     .app_data(web::Data::new(repo.clone()))
                     .service(api::register_event)
