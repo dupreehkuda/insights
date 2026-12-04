@@ -7,7 +7,7 @@
     <meta name="referrer" content="no-referrer">
     <title>{% block title %}Secret Santa{% endblock %} — insights</title>
     <link rel="stylesheet" href="/static/styles/insights.css">
-    <link rel="stylesheet" href="/static/styles/santa.css">
+    <link rel="stylesheet" href="/static/styles/santa.css?2">
     <script>
         const mq = matchMedia("(prefers-color-scheme: light)");
         const applyTheme = () => document.documentElement.dataset.theme = sessionStorage.theme || (mq.matches ? "light" : "dark");
