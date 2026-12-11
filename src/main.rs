@@ -44,6 +44,7 @@ async fn main() -> std::io::Result<()> {
                     .service(pages::new_insight)
                     .service(pages::insights_summary)
                     .service(pages::restore_link)
+                    .service(pages::wrapped)
                     .service(santa::new_game)
                     .service(santa::create_game)
                     .service(santa::admin)

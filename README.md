@@ -18,3 +18,8 @@ inside each group), adds rules for who must not draw whom (e.g. couples) and
 draws names. Everyone then sees their recipient and that person's wishlist at
 the same link. Apply `scheme.sql` before deploying. Check the draw with
 `cargo test`.
+
+`/wrapped/<key>` is a one-off year recap for one book club: a short survey and,
+with `?itogi`, a timed story of the year. The page holds no club data. Names,
+quotes, photos and video are loaded from object storage by the key in the
+link, so only people with the link can open it.
