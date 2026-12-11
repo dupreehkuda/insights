@@ -13,6 +13,13 @@ async fn restore_link() -> impl Responder {
         .body(include_str!("../templates/restore.html"))
 }
 
+#[get("/wrapped/{key}")]
+async fn wrapped() -> impl Responder {
+    HttpResponse::Ok()
+        .content_type("text/html; charset=utf-8")
+        .body(include_str!("../templates/wrapped.html"))
+}
+
 #[get("/insights/{event_id}")]
 async fn new_insight(service: web::Data<service::Service>, req: HttpRequest) -> impl Responder {
     let event_id = req.match_info().get("event_id").unwrap_or_default();
