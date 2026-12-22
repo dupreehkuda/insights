@@ -24,8 +24,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v2
 
-      - name: Check link recovery
-        run: node --test tests/restore-link.test.mjs
+      - name: Check link recovery and recap logic
+        run: node --test tests/restore-link.test.mjs tests/wrapped-core.test.mjs
 
       - name: Set up Docker Buildx
         id: docker_buildx

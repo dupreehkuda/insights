@@ -1,6 +1,6 @@
 use crate::models::{
     BriefEventInfo, InsightsSummaryTemplate, RegisterEventRequest, RegisterInsight, SantaGame,
-    SantaMe, SantaPerson, SantaRule,
+    SantaMe, SantaPerson, SantaRule, Wrapped, WrappedRespondent, WrappedStats,
 };
 use bb8_postgres::bb8::Pool;
 use bb8_postgres::{tokio_postgres::NoTls, PostgresConnectionManager};
@@ -386,5 +386,160 @@ impl Repository {
             .await?;
         }
         tx.commit().await
+    }
+
+    pub async fn get_wrapped(&self, wrapped_id: Uuid) -> Result<Option<Wrapped>, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let row = conn
+            .query_opt(
+                "SELECT admin_token, people, published_at IS NOT NULL FROM wrapped WHERE wrapped_id = $1;",
+                &[&wrapped_id],
+            )
+            .await?;
+
+        Ok(row.map(|row| Wrapped {
+            admin_token: row.get(0),
+            people: row.get(1),
+            published: row.get(2),
+        }))
+    }
+
+    pub async fn get_wrapped_stats(&self, wrapped_id: Uuid) -> Result<WrappedStats, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let rows = conn
+            .query(
+                "SELECT extract(hour FROM i.created_at AT TIME ZONE 'Europe/Moscow')::int4, count(*), coalesce(sum(char_length(i.insight)), 0)::int8 FROM wrapped w JOIN insights_events e ON e.club_id = w.club_id JOIN insights i USING (event_id) WHERE w.wrapped_id = $1 AND i.created_at >= date_trunc('year', w.created_at) AND i.created_at < date_trunc('year', w.created_at) + interval '1 year' GROUP BY 1;",
+                &[&wrapped_id],
+            )
+            .await?;
+        let mut stats = WrappedStats {
+            insights: 0,
+            chars: 0,
+            hours: vec![0; 24],
+        };
+        for row in rows {
+            let count: i64 = row.get(1);
+            stats.hours[row.get::<_, i32>(0) as usize] = count;
+            stats.insights += count;
+            stats.chars += row.get::<_, i64>(2);
+        }
+
+        Ok(stats)
+    }
+
+    pub async fn get_wrapped_respondents(
+        &self,
+        wrapped_id: Uuid,
+    ) -> Result<Vec<WrappedRespondent>, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let rows = conn
+            .query(
+                "SELECT respondent, coalesce(max(answer) FILTER (WHERE question = 'me'), ''), count(*) FILTER (WHERE question <> 'me'), to_char(max(updated_at) AT TIME ZONE 'Europe/Moscow', 'DD.MM HH24:MI') FROM wrapped_answers WHERE wrapped_id = $1 GROUP BY respondent ORDER BY max(updated_at) DESC;",
+                &[&wrapped_id],
+            )
+            .await?;
+
+        Ok(rows
+            .iter()
+            .map(|row| WrappedRespondent {
+                respondent: row.get(0),
+                name: row.get(1),
+                answered: row.get(2),
+                updated: row.get(3),
+            })
+            .collect())
+    }
+
+    pub async fn get_wrapped_answers(
+        &self,
+        wrapped_id: Uuid,
+        respondent: Uuid,
+    ) -> Result<Vec<(String, String)>, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let rows = conn
+            .query(
+                "SELECT question, answer FROM wrapped_answers WHERE wrapped_id = $1 AND respondent = $2;",
+                &[&wrapped_id, &respondent],
+            )
+            .await?;
+
+        Ok(rows.iter().map(|row| (row.get(0), row.get(1))).collect())
+    }
+
+    pub async fn get_wrapped_results(
+        &self,
+        wrapped_id: Uuid,
+    ) -> Result<Vec<(String, String, i64)>, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let rows = conn
+            .query(
+                "SELECT question, answer, count(*) FROM wrapped_answers WHERE wrapped_id = $1 AND question <> 'me' AND respondent IN (SELECT respondent FROM wrapped_answers WHERE wrapped_id = $1 AND question = 'me') GROUP BY question, answer ORDER BY question, count(*) DESC, min(updated_at);",
+                &[&wrapped_id],
+            )
+            .await?;
+
+        Ok(rows
+            .iter()
+            .map(|row| (row.get(0), row.get(1), row.get(2)))
+            .collect())
+    }
+
+    pub async fn save_wrapped_answer(
+        &self,
+        wrapped_id: Uuid,
+        respondent: Uuid,
+        question: &str,
+        answer: &str,
+    ) -> Result<bool, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let saved = if answer.is_empty() {
+            conn.execute(
+                "DELETE FROM wrapped_answers WHERE wrapped_id = $1 AND respondent = $2 AND question = $3 AND EXISTS (SELECT 1 FROM wrapped WHERE wrapped_id = $1 AND published_at IS NULL);",
+                &[&wrapped_id, &respondent, &question],
+            )
+            .await
+            .map(|_| 1)?
+        } else {
+            conn.execute(
+                "INSERT INTO wrapped_answers (wrapped_id, respondent, question, answer) SELECT wrapped_id, $2::uuid, $3::text, $4::text FROM wrapped WHERE wrapped_id = $1 AND published_at IS NULL FOR SHARE ON CONFLICT (wrapped_id, respondent, question) DO UPDATE SET answer = excluded.answer, updated_at = now();",
+                &[&wrapped_id, &respondent, &question, &answer],
+            )
+            .await?
+        };
+
+        Ok(saved == 1)
+    }
+
+    pub async fn update_wrapped(
+        &self,
+        wrapped_id: Uuid,
+        admin_token: Uuid,
+        people: &[String],
+        published: bool,
+    ) -> Result<bool, Error> {
+        let conn = self.pool.get().await.unwrap();
+        let updated = conn
+            .execute(
+                "UPDATE wrapped SET people = $3, published_at = CASE WHEN $4 THEN coalesce(published_at, now()) END WHERE wrapped_id = $1 AND admin_token = $2;",
+                &[&wrapped_id, &admin_token, &people, &published],
+            )
+            .await?;
+
+        Ok(updated == 1)
+    }
+
+    pub async fn delete_wrapped_respondent(
+        &self,
+        wrapped_id: Uuid,
+        admin_token: Uuid,
+        respondent: Uuid,
+    ) -> Result<(), Error> {
+        let conn = self.pool.get().await.unwrap();
+        conn.execute(
+            "DELETE FROM wrapped_answers WHERE wrapped_id = $1 AND respondent = $3 AND EXISTS (SELECT 1 FROM wrapped WHERE wrapped_id = $1 AND admin_token = $2);",
+            &[&wrapped_id, &admin_token, &respondent],
+        )
+        .await
+        .map(|_| ())
     }
 }

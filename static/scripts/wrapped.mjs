@@ -1,66 +1,58 @@
-const key = new URLSearchParams(location.search).get("k") || location.pathname.split("/").filter(Boolean).pop();
-const base = `https://s3.twcstorage.ru/41a2b926-guideleas/wrapped/${encodeURIComponent(key)}/`;
-const content = await new Promise((done) => {
-    const tag = document.createElement("script");
-    tag.src = `${base}content.js`;
-    tag.onload = () => done(window.wrappedContent);
-    tag.onerror = () => done(null);
-    document.head.append(tag);
-});
-if (!content) {
-    document.getElementById("feed").append(el("p", "lost", "Страница не открылась. Проверьте, что ссылка скопирована целиком."));
-    await new Promise(() => {});
-}
+import { el, load, plural, questions, resolve } from "./wrapped-core.mjs";
 
 const root = document.documentElement;
 const scenery = document.getElementById("scenery");
 const bars = document.getElementById("bars");
 const feed = document.getElementById("feed");
-const store = "wrapped2026";
-const answers = JSON.parse(localStorage.getItem(store) || "{}");
+const key = location.pathname.split("/")[2];
+const admin = new URLSearchParams(location.search).get("admin");
+const api = `/api/wrapped/${encodeURIComponent(key)}`;
+let respondent = localStorage.getItem("wrappedRespondent");
+if (!respondent) localStorage.setItem("wrappedRespondent", (respondent = crypto.randomUUID()));
+const [content, state] = await Promise.all([
+    load(key),
+    fetch(`${api}?respondent=${respondent}${admin ? `&admin=${encodeURIComponent(admin)}` : ""}`).then((res) => (res.ok ? res.json() : null), () => null),
+    new Promise((done) => (function check() { getComputedStyle(feed).position === "fixed" ? done() : setTimeout(check, 30); })()),
+]);
+if (!content || !state) {
+    feed.append(el("p", "lost", "Страница не открылась. Проверьте, что ссылка скопирована целиком, и обновите страницу."));
+    await new Promise(() => {});
+}
+
+const answers = state.answers;
 const books = content.books.map((book) => book.title);
-const menus = content.books.filter((book) => book.dishes);
-const dishes = menus.flatMap((book) => book.dishes);
-const others = () => content.people.filter((name) => name !== answers.me);
-const media = (name) => base + name;
+const dishes = content.books.flatMap((book) => book.dishes || []);
+const asks = questions(content, state.people);
+const media = (name) => content.base + name;
 const tones = ["coral", "light", "wax", "lilac", "wine"];
 const tone = (n) => tones[n % tones.length];
-const flat = ["coral", "light", "wax", "lilac", "wine"];
 const spots = [[6, 31, -5], [50, 27, 4], [22, 42, 3], [56, 46, -4], [8, 55, 5], [44, 61, -3]];
 const tilts = [[-14, -22, -7], [12, -8, 5], [-6, 8, -3], [16, 16, 8], [-10, 26, -5], [4, 34, 3]];
 const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-
+const timed = !!state.results;
+const who = { scene: "lilac", ask: { id: "me", title: "Кто вы?", people: state.people }, note: "Имя нужно, чтобы никто не ответил дважды: пунктиром отмечены те, кто уже ответил. Кто как ответил, не увидит никто — в итогах только общий счёт." };
 const survey = [
-    { scene: "shelf", title: "Чем запомнился 2026", text: `${books.length} книг, ${dishes.length} блюд и один проектор. Ответьте на восемь вопросов — итоги соберём из ваших ответов и покажем всем сразу.`, action: "Начать опрос" },
-    { scene: "lilac", kind: "choice", id: "me", title: "Кто вы?", options: () => content.people },
-    { scene: "coral", kind: "choice", id: "bestClub", question: true, title: "Любимая книга клуба за год", options: () => books },
-    { scene: "light", kind: "text", id: "bestEver", question: true, title: "Любимая книга вообще", hint: "Автор и название" },
-    { scene: "wine", kind: "choice", id: "worst", question: true, title: "Какая книга разочаровала, взбесила или не зашла", options: () => books },
-    { scene: "wax", kind: "text", id: "hero", question: true, title: "Любимый герой", hint: "Из любой книги" },
-    { scene: "lilac", kind: "choice", id: "hardest", question: true, title: "На каком обсуждении было сложнее всего", options: () => books },
-    { scene: "wine", kind: "choice", id: "dish", question: true, title: "Любимая еда клуба за год", groups: menus },
-    { scene: "coral", kind: "choice", id: "disagree", question: true, title: "С кем вы чаще не согласны на встречах", options: others },
-    { scene: "light", kind: "choice", id: "agree", question: true, title: "С кем вы чаще согласны", options: others },
-    { scene: "beam", title: "Ответы записаны", text: "Их можно менять, пока итоги не открыты.", link: { text: "Посмотреть черновик итогов", href: "?itogi" }, note: "Прототип: ответы пока хранятся только в этом браузере." },
+    { scene: "shelf", title: "Чем запомнился 2026", text: `${books.length} книг, ${dishes.length} блюд и один проектор. Ответьте на восемь вопросов — из ответов соберутся итоги года.`, action: "Начать опрос" },
+    who,
+    ...asks.map((ask, n) => ({ scene: ["coral", "light", "wine", "wax", "lilac", "wine", "coral", "light"][n], ask, digit: n + 1 })),
+    { scene: "beam", done: true },
 ];
-
-const timed = new URLSearchParams(location.search).has("itogi");
-const deck = timed ? content.wrapped : survey;
-const questions = survey.filter((story) => story.question);
+const deck = timed ? resolve(content.wrapped, state) : survey;
+const queue = new Map();
+const notice = el("p", "notice");
+let sending = false;
 let at = -1;
 let layer;
-
-function el(tag, cls, text) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text != null) node.textContent = text;
-    return node;
-}
 
 function art(cls, markup) {
     const box = el("span", cls);
     box.innerHTML = markup;
     return box.firstElementChild.tagName === "svg" && !cls ? box.firstElementChild : box;
+}
+
+function say(text) {
+    notice.textContent = text;
+    notice.hidden = !text;
 }
 
 function kinetic(node, delay, step) {
@@ -88,14 +80,55 @@ function motes(box) {
     }
 }
 
+function refill(match) {
+    deck.forEach((story, n) => {
+        if (match(story)) fill(pages[n], story);
+    });
+}
+
 function save(id, value) {
+    if ((answers[id] || "") === value) return;
     if (value) answers[id] = value;
     else delete answers[id];
+    queue.set(id, value);
     if (id === "me") {
-        for (const key of ["agree", "disagree"]) if (answers[key] === value) delete answers[key];
-        pages.forEach((page, n) => { if (["agree", "disagree"].includes(deck[n].id)) fill(page, deck[n]); });
+        for (const other of ["agree", "disagree"]) if (answers[other] === value) save(other, "");
+        feed.classList.remove("anon");
+        refill((story) => story.ask?.people && story.ask.id !== "me");
     }
-    localStorage.setItem(store, JSON.stringify(answers));
+    refill((story) => story.done);
+    send();
+}
+
+async function send() {
+    if (sending) return;
+    sending = true;
+    while (queue.size) {
+        const [question, answer] = queue.entries().next().value;
+        const res = await fetch(`${api}/answers`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ respondent, question, answer }) }).catch(() => null);
+        if (!res || res.status >= 500) {
+            say("Нет связи. Ответы сохранятся, когда она появится.");
+            await new Promise((done) => setTimeout(done, 3000));
+            continue;
+        }
+        say("");
+        if (queue.get(question) === answer) queue.delete(question);
+        if (res.status !== 409) continue;
+        if ((await res.text()) === "closed") return location.reload();
+        delete answers.me;
+        state.taken.push(answer);
+        feed.classList.add("anon");
+        refill((story) => story === who);
+        pages[deck.indexOf(who)].scrollIntoView();
+        say("За этого участника уже ответили с другого устройства. Если это были не вы, напишите организатору.");
+    }
+    sending = false;
+}
+
+function wrapUp() {
+    const left = asks.filter((ask) => !answers[ask.id]);
+    if (!left.length) return { title: "Ответы записаны", text: "Их можно менять, пока итоги не открыты. Когда откроются, эта же ссылка покажет итоги года." };
+    return { title: "Почти всё", text: `Без ответа ${plural(left.length, "остался", "остались", "осталось")} ${left.length} ${plural(left.length, "вопрос", "вопроса", "вопросов")}. Итоги соберутся и так, но с вашим голосом они точнее.`, action: "Вернуться к пропущенному", to: left[0] };
 }
 
 function plate() {
@@ -105,13 +138,13 @@ function plate() {
     return box;
 }
 
-function rosette() {
+function rosette(ring = "книга года", centre = "№1") {
     const burst = Array.from({ length: 36 }, (_, n) => {
         const reach = n % 2 ? 51 : 59;
         const turn = n * Math.PI / 18;
         return `${(60 + reach * Math.cos(turn)).toFixed(1)},${(60 + reach * Math.sin(turn)).toFixed(1)}`;
     }).join(" ");
-    return art("rosette", `<svg viewBox="0 0 120 120"><polygon points="${burst}" fill="#f5b83d"/><circle cx="60" cy="60" r="43" fill="#fff3dc"/><circle cx="60" cy="60" r="24" fill="none" stroke="currentColor" stroke-width="1.2"/><g class="spin"><path id="ring" d="M60,60 m-30,0 a30,30 0 1,1 60,0 a30,30 0 1,1 -60,0" fill="none"/><text><textPath href="#ring" textLength="186">книга года ✦ книга года ✦</textPath></text></g><text class="one" x="60" y="69" text-anchor="middle">№1</text></svg>`);
+    return art("rosette", `<svg viewBox="0 0 120 120"><polygon points="${burst}" fill="#f5b83d"/><circle cx="60" cy="60" r="43" fill="#fff3dc"/><circle cx="60" cy="60" r="24" fill="none" stroke="currentColor" stroke-width="1.2"/><g class="spin"><path id="ring" d="M60,60 m-30,0 a30,30 0 1,1 60,0 a30,30 0 1,1 -60,0" fill="none"/><text><textPath href="#ring" textLength="186">${ring} ✦ ${ring} ✦</textPath></text></g><text class="one" x="60" y="69" text-anchor="middle">${centre}</text></svg>`);
 }
 
 const scenes = {
@@ -139,7 +172,11 @@ const scenes = {
         }
     },
     cloth(box) {
-        box.append(plate());
+        box.append(
+            art("", `<svg class="fork" viewBox="0 0 40 300"><path d="M6,4 V70 M20,4 V70 M34,4 V70" fill="none" stroke="#e9dcc3" stroke-width="5" stroke-linecap="round"/><path d="M6,66 C6,100 14,104 15,120 L13,286 C13,296 27,296 27,286 L25,120 C26,104 34,100 34,66 Z" fill="#e9dcc3"/></svg>`),
+            plate(),
+            art("", `<svg class="knife" viewBox="0 0 40 300"><path d="M14,4 C32,30 34,110 26,150 H14 Z" fill="#f4ead6"/><path d="M13,154 H27 L26,286 C26,296 14,296 14,286 Z" fill="#e9dcc3"/></svg>`),
+        );
     },
     talk(box, story) {
         story.words.forEach((word, n) => {
@@ -184,12 +221,29 @@ const scenes = {
         }
         box.append(pile);
     },
+    heap(box, story) {
+        const pile = el("div", "tomes");
+        story.names.forEach(([name, votes], n) => {
+            const tome = el("i", "tome", votes > 1 ? `${name} ×${votes}` : name);
+            tome.dataset.tone = tone(n + 1);
+            tome.style.cssText = `--h: min(46px, ${56 / story.names.length}vh); --w: ${[84, 70, 92, 76, 88, 66][n % 6]}%; --x: ${[-3, 4, 0, -5, 3, 1][n % 6]}%; --a: ${[-.8, .6, 0, 1.1, -.5, .3][n % 6]}deg; --d: ${.4 + n * .18}s`;
+            pile.append(tome);
+        });
+        box.append(pile, el("div", "plank"));
+    },
+    chapter(box, story) {
+        if (story.numeral) box.append(el("b", "numeral", story.numeral));
+    },
     beam(box) {
         box.append(el("i", "candle"), el("i", "candle"), el("i", "candle"));
         box.append(art("", `<svg class="cat" viewBox="0 0 130 140"><path class="tail" d="M96,132 C126,134 134,104 118,90" fill="none" stroke="#f4ead6" stroke-width="10" stroke-linecap="round"/><path d="M28,140 C12,112 20,74 42,60 C37,48 39,36 47,29 L43,8 L60,22 C64,21 68,21 72,22 L89,8 L85,29 C93,36 95,48 90,60 C112,74 120,112 104,140 Z" fill="#f4ead6"/></svg>`));
     },
     photo(box, story) {
         box.style.backgroundImage = `url("${media(story.photo)}")`;
+        if (!story.print) return;
+        const snap = el("i", "snap");
+        snap.style.backgroundImage = box.style.backgroundImage;
+        box.append(snap);
     },
     video(box, story) {
         const video = el("video");
@@ -223,14 +277,16 @@ function dress(box, story) {
 }
 
 function setScene(story, time, n) {
-    const key = story.scene + (story.tone || "") + (story.photo || "") + (story.ticker ? "t" : "") + (flat.includes(story.tone || story.scene) ? n : "");
-    if (layer?.dataset.key === key) return dress(layer, story);
+    const flat = tones.includes(story.tone || story.scene);
+    const name = [story.scene, story.tone, story.photo, story.ticker && "t", story.part, flat && n].join("|");
+    if (layer?.dataset.key === name) return dress(layer, story);
     const old = layer;
-    layer = el("div", `scene ${story.scene} ${story.tone || ""} pat${n % 5}`);
-    layer.dataset.key = key;
+    layer = el("div", `scene ${story.scene} ${story.tone || ""} pat${n % 5} wipe${n % 3}`);
+    layer.dataset.key = name;
     layer.style.setProperty("--time", time);
     scenes[story.scene]?.(layer, story);
-    if (["shelf", "beam"].includes(story.scene) || story.tone === "dark") motes(layer);
+    if (story.digit) layer.append(el("b", "digit", story.digit));
+    if (["shelf", "beam", "reel", "heap"].includes(story.scene) || story.tone === "dark") motes(layer);
     dress(layer, story);
     scenery.append(layer);
     layer.offsetWidth;
@@ -263,54 +319,102 @@ function beam(quote) {
     return box;
 }
 
-const kinds = {
-    choice(box, story) {
-        const list = el("div", "options");
-        const add = (parent, label, value = label) => {
-            const row = el("label", "option");
-            const input = el("input");
-            input.type = "radio";
-            input.name = story.id;
-            input.value = value;
-            input.checked = answers[story.id] === value;
-            row.append(input, el("span", "", label));
-            parent.append(row);
-        };
-        if (story.groups) {
-            for (const book of story.groups) {
-                const group = el("fieldset", "group");
-                group.append(el("legend", "", book.title));
-                for (const dish of book.dishes) add(group, dish, `${book.title}: ${dish}`);
-                list.append(group);
-            }
-        } else {
-            for (const option of story.options()) add(list, option);
+function credits(story) {
+    const box = el("div", "roll");
+    const list = el("ul");
+    for (const [name, votes] of story.names) {
+        const row = el("li", "", name);
+        if (votes > 1) row.append(el("small", "", ` ×${votes}`));
+        list.append(row);
+    }
+    box.append(list);
+    return box;
+}
+
+function formular(story) {
+    const card = el("figure", "formular");
+    const list = el("ol");
+    const totals = el("dl");
+    content.books.forEach((book, n) => {
+        const row = el("li");
+        row.style.setProperty("--n", n);
+        row.append(el("span", "", `${book.author}. ${book.title}`));
+        if (story.stamps?.[book.title]) row.append(el("b", "mark", story.stamps[book.title]));
+        list.append(row);
+    });
+    for (const [label, value] of story.totals) {
+        const cell = el("div");
+        cell.append(el("dt", "", label), el("dd", "", value));
+        totals.append(cell);
+    }
+    card.append(el("span", "kind", story.kind), el("strong", "", story.title), list, totals);
+    return card;
+}
+
+function options(box, story) {
+    const { ask } = story;
+    const list = el("div", `options${ask.books ? " books" : ask.people ? " names" : ""}`);
+    const add = (parent, label, value, mark = {}) => {
+        const row = el("label", `option${mark.taken ? " taken" : ""}`);
+        const input = el("input");
+        input.type = "radio";
+        input.name = ask.id;
+        input.value = value;
+        input.checked = answers[ask.id] === value;
+        input.disabled = !!mark.taken;
+        if (mark.tone) row.dataset.tone = mark.tone;
+        row.append(input, el("span", "", label));
+        if (mark.author) row.append(el("em", "", mark.author));
+        parent.append(row);
+    };
+    if (ask.menus) {
+        for (const book of ask.menus) {
+            const group = el("fieldset", "group");
+            group.append(el("legend", "", book.title));
+            for (const dish of book.dishes) add(group, dish, `${book.title}: ${dish}`);
+            list.append(group);
         }
-        let tapped = false;
-        list.addEventListener("pointerdown", () => { tapped = true; });
-        list.addEventListener("change", (e) => {
-            save(story.id, e.target.value);
-            if (tapped) setTimeout(() => go(1, story), 280);
-            tapped = false;
-        });
-        box.append(list);
-    },
-    text(box, story) {
-        const input = el("input", "line");
-        const next = el("button", "again", "Дальше");
-        input.type = "text";
-        input.maxLength = 120;
-        input.placeholder = story.hint;
-        input.value = answers[story.id] || "";
-        input.setAttribute("aria-label", story.title);
-        input.addEventListener("input", () => save(story.id, input.value.trim()));
-        input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(1, story); });
-        next.type = "button";
-        next.addEventListener("click", () => go(1, story));
-        box.classList.add("field");
-        box.append(input, next);
-    },
-};
+    } else if (ask.books) {
+        content.books.forEach((book, n) => add(list, book.title, book.title, { tone: tone(n), author: book.author }));
+    } else {
+        const taken = (name) => ask.id === "me" && state.taken.includes(name);
+        for (const name of [...ask.people].sort((a, b) => taken(a) - taken(b))) if (ask.id === "me" || name !== answers.me) add(list, name, name, { taken: taken(name) });
+    }
+    let tapped = false;
+    list.addEventListener("pointerdown", () => { tapped = true; });
+    list.addEventListener("change", (e) => {
+        save(ask.id, e.target.value);
+        if (tapped) setTimeout(() => go(1, story), 280);
+        tapped = false;
+    });
+    box.append(list);
+    if (ask.id === "me" && !ask.people.length) box.append(el("p", "text", "Список участников ещё не готов. Загляните чуть позже."));
+}
+
+function field(box, story) {
+    const { ask } = story;
+    const input = el("input", "line");
+    const next = el("button", "again", "Дальше");
+    const keep = () => save(ask.id, input.value.trim());
+    input.type = "text";
+    input.maxLength = 120;
+    input.placeholder = ask.hint;
+    input.value = answers[ask.id] || "";
+    input.setAttribute("aria-label", ask.title);
+    input.addEventListener("change", keep);
+    input.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        keep();
+        go(1, story);
+    });
+    next.type = "button";
+    next.addEventListener("click", () => {
+        keep();
+        go(1, story);
+    });
+    box.classList.add("field");
+    box.append(input, next);
+}
 
 function count(node, to, delay) {
     const start = performance.now() + delay * 1000;
@@ -326,8 +430,10 @@ function beatOf(story) {
     return story.beat ?? (story.lead ? 2.1 : .3);
 }
 
-function fill(page, story) {
+function fill(page, given) {
+    const story = given.done ? wrapUp() : given;
     const beat = beatOf(story);
+    const heading = story.ask?.title || story.title;
     const add = (node, delay, reveal = "r") => {
         if (reveal) node.classList.add(reveal);
         node.style.setProperty("--d", `${delay}s`);
@@ -335,9 +441,19 @@ function fill(page, story) {
         return node;
     };
     page.replaceChildren();
+    if (story.scene === "chapter") {
+        add(art("", `<svg class="fleuron" viewBox="0 0 120 40"><path d="M60,20 C48,2 26,4 22,18 C19,30 34,34 38,24 C40,18 33,15 31,20 M60,20 C72,2 94,4 98,18 C101,30 86,34 82,24 C80,18 87,15 89,20 M4,20 H18 M102,20 H116" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="60" cy="20" r="4" fill="currentColor"/></svg>`), .2);
+        add(el("p", "part", story.part), .5);
+        page.append(kinetic(el("h1", "", story.title), .8, 90));
+        add(el("span", "folio top", story.head), 1.4);
+        add(el("span", "folio", `— ${pages.indexOf(page) + 1} —`), 1.4);
+        return;
+    }
     if (story.lead) page.append(kinetic(el("p", "lead", story.lead), .3, 45));
     if (story.big) {
-        const big = add(el("h1", "huge", story.big), beat, "");
+        const big = el("h1", "huge", story.big);
+        const box = add(el("div", "figure"), beat, "");
+        big.style.setProperty("--d", `${beat}s`);
         if (/^\d+$/.test(story.big)) count(big, Number(story.big), beat);
         else big.classList.add("wide");
         big.dataset.len = story.big.length;
@@ -345,28 +461,37 @@ function fill(page, story) {
             big.classList.add("fill");
             big.style.setProperty("--fill", `url("${media(story.fill)}")`);
         }
+        box.append(big);
+        if (story.stamp) box.append(el("b", "stamp", story.stamp));
     }
-    if (story.title) {
-        const title = el("h1", "", story.title);
-        if (story.kind || story.title.length > 22) title.dataset.long = "";
+    if (heading && story.scene !== "card") {
+        const title = el("h1", "", heading);
+        if (story.ask || heading.length > 22) title.dataset.long = "";
         page.append(kinetic(title, beat, 80));
     }
+    if (story.seal) add(rosette(...story.seal), beat, "");
     if (story.book) add(cover(story), beat, "");
     if (story.quote) add(beam(story.quote), .2, "");
+    if (story.scene === "card") add(formular(story), .3, "");
+    if (story.scene === "reel") {
+        const box = add(credits(story), 0, "");
+        const list = box.firstChild;
+        list.style.setProperty("--from", `${box.clientHeight}px`);
+        list.style.setProperty("--to", `${Math.min((box.clientHeight - list.offsetHeight) / 2, box.clientHeight - list.offsetHeight - 24)}px`);
+    }
     if (story.text) page.append(kinetic(el("p", "text", story.text), beat + .7, 28));
-    if (story.kind) kinds[story.kind](add(el("div"), beat + .3), story);
-    if (story.action) add(el("button", "again", story.action), beat + 1).addEventListener("click", () => go(1, story));
-    if (story.link) add(el("a", "more", story.link.text), beat + 1).href = story.link.href;
+    if (story.ask) (story.ask.hint ? field : options)(add(el("div"), beat + .3), story);
+    if (story.action) add(el("button", "again", story.action), beat + 1).addEventListener("click", () => (story.to ? pages[deck.findIndex((one) => one.ask === story.to)].scrollIntoView({ behavior: smooth }) : go(1, given)));
     if (story.again) add(el("button", "again", "Посмотреть ещё раз"), beat + 1).addEventListener("click", () => pages[0].scrollIntoView({ behavior: smooth }));
     if (story.note) add(el("p", "note", story.note), beat + 1.2);
 }
 
 function drawBars() {
-    const list = timed ? deck : questions;
-    const now = timed ? at : questions.indexOf(deck[at]);
+    const list = timed ? deck : asks;
+    const now = timed ? at : asks.indexOf(deck[at].ask);
     bars.hidden = now < 0;
-    bars.replaceChildren(...list.map((_, n) => {
-        const bar = el("i", n < now || (n === now && !timed) ? "done" : n === now ? "now" : "");
+    bars.replaceChildren(...list.map((story, n) => {
+        const bar = el("i", `${n < now || (n === now && !timed) ? "done" : n === now ? "now" : ""}${story.scene === "chapter" ? " head" : ""}`);
         bar.append(el("b"));
         return bar;
     }));
@@ -385,6 +510,8 @@ function activate(n) {
     if (timed) {
         fill(pages[n], story);
         if (old) setTimeout(() => { if (pages[at] !== old) old.replaceChildren(); }, 600);
+    } else if (old?.contains(document.activeElement)) {
+        document.activeElement.blur();
     }
     drawBars();
     history.replaceState(null, "", `#${n}`);
@@ -408,12 +535,16 @@ function locate() {
 }
 
 root.classList.toggle("timed", timed);
+feed.classList.toggle("anon", !timed && !answers.me);
+document.body.append(notice);
+say(timed && !state.published ? "Предпросмотр: участники этого пока не видят" : "");
 const pages = deck.map((story) => {
-    const page = el("section", `page ${timed ? "timed" : "ask"}${story.low ? " low" : ""}${story.split ? " split" : ""}`);
+    const page = el("section", `page ${timed ? "timed" : "ask"}${story.low ? " low" : ""}${story.split ? " split" : ""}${story.done || (story.ask && story !== who) ? " gated" : ""}`);
+    page.dataset.scene = story.scene;
     feed.append(page);
-    if (!timed) fill(page, story);
     return page;
 });
+if (!timed) deck.forEach((story, n) => fill(pages[n], story));
 
 bars.addEventListener("animationend", () => go(1));
 feed.addEventListener("scroll", locate, { passive: true });
