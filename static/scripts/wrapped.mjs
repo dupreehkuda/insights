@@ -13,6 +13,9 @@ const [content, state] = await Promise.all([
     load(key),
     fetch(`${api}?respondent=${respondent}${admin ? `&admin=${encodeURIComponent(admin)}` : ""}`).then((res) => (res.ok ? res.json() : null), () => null),
     new Promise((done) => (function check() { getComputedStyle(feed).position === "fixed" ? done() : setTimeout(check, 30); })()),
+    (async () => {
+        for (let tries = 0; tries < 30 && !(await document.fonts.load('400 100px "Dela Gothic One"', "Глава 2026")).length; tries++) await new Promise((done) => setTimeout(done, 100));
+    })(),
 ]);
 if (!content || !state) {
     feed.append(el("p", "lost", "Страница не открылась. Проверьте, что ссылка скопирована целиком, и обновите страницу."));
@@ -25,6 +28,7 @@ const dishes = content.books.flatMap((book) => book.dishes || []);
 const asks = questions(content, state.people);
 const media = (name) => content.base + name;
 const tones = ["coral", "light", "wax", "lilac", "wine"];
+const flats = [...tones, "blue", "pink"];
 const tone = (n) => tones[n % tones.length];
 const spots = [[6, 31, -5], [50, 27, 4], [22, 42, 3], [56, 46, -4], [8, 55, 5], [44, 61, -3]];
 const tilts = [[-14, -22, -7], [12, -8, 5], [-6, 8, -3], [16, 16, 8], [-10, 26, -5], [4, 34, 3]];
@@ -70,6 +74,36 @@ function kinetic(node, delay, step) {
         node.append(word, " ");
     });
     return node;
+}
+
+function block(text, target, tag = "div") {
+    const box = el(tag, "fit");
+    const lines = [];
+    for (const word of text.replace(/(^| )(\S{1,2}) (?=\S)/g, "$1$2\u00a0").split(" ")) {
+        const last = lines[lines.length - 1];
+        if (last && `${last} ${word}`.length <= target) lines[lines.length - 1] = `${last} ${word}`;
+        else lines.push(word);
+    }
+    box.setAttribute("aria-label", text);
+    lines.forEach((line, n) => {
+        const row = el("span");
+        const inner = el("i", "", line);
+        inner.style.setProperty("--n", n);
+        row.append(inner);
+        box.append(row);
+    });
+    return box;
+}
+
+function size(box, cap, tall) {
+    let total = 0;
+    for (const row of box.children) {
+        const px = Math.min(100 * box.clientWidth / row.offsetWidth, innerHeight * cap);
+        row.style.fontSize = `${px}px`;
+        total += px * 1.12;
+    }
+    const part = Math.min(1, innerHeight * tall / total);
+    for (const row of box.children) row.style.fontSize = `${parseFloat(row.style.fontSize) * part}px`;
 }
 
 function motes(box) {
@@ -181,8 +215,8 @@ const scenes = {
     talk(box, story) {
         story.words.forEach((word, n) => {
             const bubble = el("span", "bubble", word);
-            bubble.dataset.tone = tone(n + (story.tone === "lilac" ? 4 : 0));
-            bubble.style.cssText = `--x: ${spots[n][0]}%; --y: ${spots[n][1]}%; --a: ${spots[n][2]}deg; --d: ${.5 + n * .3}s`;
+            bubble.dataset.tone = tones.filter((one) => one !== story.tone)[n % 4];
+            bubble.style.cssText = `--x: ${spots[n][0]}%; --y: ${spots[n][1]}%; --a: ${spots[n][2]}deg; --d: ${n * .3}s`;
             box.append(bubble);
         });
     },
@@ -190,11 +224,12 @@ const scenes = {
         const pile = el("div", "pile");
         for (let n = 0; n < story.count; n++) {
             const slip = el("div", "slip");
-            slip.style.cssText = `--x: ${tilts[n % tilts.length][0]}px; --y: ${tilts[n % tilts.length][1]}px; --a: ${tilts[n % tilts.length][2]}deg; --d: ${.5 + n * .27}s`;
+            slip.style.cssText = `--x: ${tilts[n % tilts.length][0]}px; --y: ${tilts[n % tilts.length][1]}px; --a: ${tilts[n % tilts.length][2]}deg; --d: ${n * .27}s`;
             slip.append(el("small", "", `№ ${n + 1}`), el("span", "", story.slip));
             pile.append(slip);
         }
         pile.append(el("b", "stamp", story.stamp));
+        pile.style.setProperty("--after", `${story.count * .27 + .4}s`);
         box.append(pile);
     },
     hours(box, story) {
@@ -214,7 +249,7 @@ const scenes = {
         for (const [title, times] of story.notes) {
             for (let k = 0; k < times; k++) {
                 const chit = el("span", `chit${title === story.hit ? " hit" : ""}`, title);
-                chit.style.cssText = `--a: ${tilts[n % tilts.length][2] * .6}deg; --d: ${.4 + n * .13}s`;
+                chit.style.cssText = `--a: ${tilts[n % tilts.length][2] * .6}deg; --d: ${n * .13}s`;
                 pile.append(chit);
                 n++;
             }
@@ -226,24 +261,33 @@ const scenes = {
         story.names.forEach(([name, votes], n) => {
             const tome = el("i", "tome", votes > 1 ? `${name} ×${votes}` : name);
             tome.dataset.tone = tone(n + 1);
-            tome.style.cssText = `--h: min(46px, ${56 / story.names.length}vh); --w: ${[84, 70, 92, 76, 88, 66][n % 6]}%; --x: ${[-3, 4, 0, -5, 3, 1][n % 6]}%; --a: ${[-.8, .6, 0, 1.1, -.5, .3][n % 6]}deg; --d: ${.4 + n * .18}s`;
+            tome.style.cssText = `--h: min(46px, ${56 / story.names.length}vh); --w: ${[84, 70, 92, 76, 88, 66][n % 6]}%; --x: ${[-3, 4, 0, -5, 3, 1][n % 6]}%; --a: ${[-.8, .6, 0, 1.1, -.5, .3][n % 6]}deg; --d: ${n * .18}s`;
             pile.append(tome);
         });
         box.append(pile, el("div", "plank"));
     },
     chapter(box, story) {
+        const steps = el("div", "steps");
+        tones.filter((one) => one !== story.tone).slice(0, 3).forEach((one, n) => {
+            const step = el("i");
+            step.dataset.tone = one;
+            step.style.setProperty("--n", n);
+            steps.append(step);
+        });
         if (story.numeral) box.append(el("b", "numeral", story.numeral));
+        box.append(steps);
     },
     beam(box) {
         box.append(el("i", "candle"), el("i", "candle"), el("i", "candle"));
         box.append(art("", `<svg class="cat" viewBox="0 0 130 140"><path class="tail" d="M96,132 C126,134 134,104 118,90" fill="none" stroke="#f4ead6" stroke-width="10" stroke-linecap="round"/><path d="M28,140 C12,112 20,74 42,60 C37,48 39,36 47,29 L43,8 L60,22 C64,21 68,21 72,22 L89,8 L85,29 C93,36 95,48 90,60 C112,74 120,112 104,140 Z" fill="#f4ead6"/></svg>`));
     },
-    photo(box, story) {
-        box.style.backgroundImage = `url("${media(story.photo)}")`;
-        if (!story.print) return;
+    shot(box, story) {
         const snap = el("i", "snap");
-        snap.style.backgroundImage = box.style.backgroundImage;
+        snap.style.backgroundImage = `url("${media(story.photo)}")`;
         box.append(snap);
+    },
+    say(box, story) {
+        scenes.shot(box, story);
     },
     video(box, story) {
         const video = el("video");
@@ -277,16 +321,17 @@ function dress(box, story) {
 }
 
 function setScene(story, time, n) {
-    const flat = tones.includes(story.tone || story.scene);
+    const flat = flats.includes(story.tone || story.scene);
     const name = [story.scene, story.tone, story.photo, story.ticker && "t", story.part, flat && n].join("|");
-    if (layer?.dataset.key === name) return dress(layer, story);
     const old = layer;
-    layer = el("div", `scene ${story.scene} ${story.tone || ""} pat${n % 5} wipe${n % 3}`);
+    if (old?.dataset.key !== name) layer = el("div", `scene ${story.scene} ${story.tone || ""}${flat ? " flat" : ""} pat${n % 5} wipe${n % 3}`);
+    layer.style.setProperty("--beat", `${beatOf(story)}s`);
+    if (layer === old) return dress(layer, story);
     layer.dataset.key = name;
     layer.style.setProperty("--time", time);
     scenes[story.scene]?.(layer, story);
     if (story.digit) layer.append(el("b", "digit", story.digit));
-    if (["shelf", "beam", "reel", "heap"].includes(story.scene) || story.tone === "dark") motes(layer);
+    if (["shelf", "beam", "reel"].includes(story.scene)) motes(layer);
     dress(layer, story);
     scenery.append(layer);
     layer.offsetWidth;
@@ -311,6 +356,7 @@ function cover(story) {
 function beam(quote) {
     const box = el("blockquote", "quote");
     if (quote.length > 90) box.dataset.long = "";
+    box.dataset.size = quote.length > 110 ? "l" : quote.length > 44 ? "m" : "s";
     quote.split(" ").forEach((word, n) => {
         const part = el("span", "", word);
         part.style.setProperty("--n", n);
@@ -427,7 +473,7 @@ function count(node, to, delay) {
 }
 
 function beatOf(story) {
-    return story.beat ?? (story.lead ? 2.1 : .3);
+    return story.beat ?? (story.lead ? 2.3 : .3);
 }
 
 function fill(page, given) {
@@ -440,38 +486,56 @@ function fill(page, given) {
         page.append(node);
         return node;
     };
+    const poster = (text, target, delay, cap, tall, tag = "h1") => {
+        const title = block(text, target, tag);
+        title.classList.add("pop");
+        title.style.setProperty("--d", `${delay}s`);
+        page.append(title);
+        size(title, cap, tall);
+    };
+    const tease = timed && story.lead && beat >= 1.8;
     page.replaceChildren();
     if (story.scene === "chapter") {
-        add(art("", `<svg class="fleuron" viewBox="0 0 120 40"><path d="M60,20 C48,2 26,4 22,18 C19,30 34,34 38,24 C40,18 33,15 31,20 M60,20 C72,2 94,4 98,18 C101,30 86,34 82,24 C80,18 87,15 89,20 M4,20 H18 M102,20 H116" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="60" cy="20" r="4" fill="currentColor"/></svg>`), .2);
-        add(el("p", "part", story.part), .5);
-        page.append(kinetic(el("h1", "", story.title), .8, 90));
-        add(el("span", "folio top", story.head), 1.4);
-        add(el("span", "folio", `— ${pages.indexOf(page) + 1} —`), 1.4);
+        add(el("p", "part", story.part), .35);
+        poster(story.title, 10, .5, .2, .56);
         return;
     }
-    if (story.lead) page.append(kinetic(el("p", "lead", story.lead), .3, 45));
+    if (tease) {
+        const card = el("div", "tease");
+        const text = block(story.lead, 11);
+        card.setAttribute("aria-hidden", "true");
+        card.append(text);
+        page.append(card);
+        size(text, .2, .62);
+    }
+    if (story.lead && story.scene === "say") add(el("p", "tag", story.lead), .2);
+    else if (story.lead) page.append(kinetic(el("p", "lead", story.lead), tease ? beat : .3, 45));
     if (story.big) {
         const big = el("h1", "huge", story.big);
         const box = add(el("div", "figure"), beat, "");
+        const room = page.clientWidth - parseFloat(getComputedStyle(page).paddingLeft) - parseFloat(getComputedStyle(page).paddingRight);
         big.style.setProperty("--d", `${beat}s`);
-        if (/^\d+$/.test(story.big)) count(big, Number(story.big), beat);
-        else big.classList.add("wide");
-        big.dataset.len = story.big.length;
         if (story.fill) {
             big.classList.add("fill");
             big.style.setProperty("--fill", `url("${media(story.fill)}")`);
         }
         box.append(big);
+        big.style.fontSize = "100px";
+        big.style.fontSize = `${Math.min(100 * room / big.offsetWidth, innerHeight * (story.split ? .36 : .25))}px`;
+        if (/^\d+$/.test(story.big)) count(big, Number(story.big), beat);
         if (story.stamp) box.append(el("b", "stamp", story.stamp));
     }
-    if (heading && story.scene !== "card") {
+    if (heading && story.scene !== "card" && timed && heading.length <= 22) {
+        poster(heading, 10, beat, .22, .44);
+    } else if (heading && story.scene !== "card") {
         const title = el("h1", "", heading);
         if (story.ask || heading.length > 22) title.dataset.long = "";
         page.append(kinetic(title, beat, 80));
     }
     if (story.seal) add(rosette(...story.seal), beat, "");
     if (story.book) add(cover(story), beat, "");
-    if (story.quote) add(beam(story.quote), .2, "");
+    if (story.quote && story.scene === "say" && story.quote.length <= 18) poster(story.quote, 9, beat, .2, .4, "blockquote");
+    else if (story.quote) add(beam(story.quote), .2, "");
     if (story.scene === "card") add(formular(story), .3, "");
     if (story.scene === "reel") {
         const box = add(credits(story), 0, "");
@@ -501,7 +565,7 @@ function activate(n) {
     if (n === at || n < 0) return;
     const old = pages[at];
     const story = deck[n];
-    const time = `${story.time || (story.lead ? 7.5 : 6)}s`;
+    const time = `${story.time || (story.lead ? 7.8 : 6)}s`;
     at = n;
     root.dataset.scene = story.tone || story.scene;
     root.style.setProperty("--time", time);
