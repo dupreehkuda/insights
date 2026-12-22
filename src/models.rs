@@ -137,3 +137,24 @@ pub struct SantaPlayTemplate {
     pub saved: bool,
     pub error: Option<SantaText>,
 }
+
+pub struct Wrapped {
+    pub admin_token: Uuid,
+    pub people: Vec<String>,
+    pub published: bool,
+}
+
+#[derive(Serialize)]
+pub struct WrappedStats {
+    pub insights: i64,
+    pub chars: i64,
+    pub hours: Vec<i64>,
+}
+
+#[derive(Serialize)]
+pub struct WrappedRespondent {
+    pub respondent: Uuid,
+    pub name: String,
+    pub answered: i64,
+    pub updated: String,
+}

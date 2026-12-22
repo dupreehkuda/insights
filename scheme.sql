@@ -44,3 +44,23 @@ CREATE TABLE IF NOT EXISTS "santa_rules" (
 
 ALTER TABLE "santa_participants" ADD COLUMN IF NOT EXISTS "wish" text NOT NULL DEFAULT '';
 ALTER TABLE "santa_participants" ADD COLUMN IF NOT EXISTS "group_name" text NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS "wrapped" (
+                                         "wrapped_id" uuid PRIMARY KEY NOT NULL,
+                                         "admin_token" uuid UNIQUE NOT NULL,
+                                         "club_id" int8 NOT NULL,
+                                         "people" text[] NOT NULL DEFAULT '{}',
+                                         "published_at" timestamptz,
+                                         "created_at" timestamptz NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS "wrapped_answers" (
+                                                 "wrapped_id" uuid NOT NULL REFERENCES "wrapped",
+                                                 "respondent" uuid NOT NULL,
+                                                 "question" text NOT NULL,
+                                                 "answer" text NOT NULL,
+                                                 "updated_at" timestamptz NOT NULL DEFAULT NOW(),
+                                                 PRIMARY KEY ("wrapped_id", "respondent", "question")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "wrapped_answers_name" ON "wrapped_answers" ("wrapped_id", "answer") WHERE "question" = 'me';

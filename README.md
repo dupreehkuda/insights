@@ -19,7 +19,6 @@ draws names. Everyone then sees their recipient and that person's wishlist at
 the same link. Apply `scheme.sql` before deploying. Check the draw with
 `cargo test`.
 
-`/wrapped/<key>` is a one-off year recap for one book club: a short survey and,
-with `?itogi`, a timed story of the year. The page holds no club data. Names,
-quotes, photos and video are loaded from object storage by the key in the
-link, so only people with the link can open it.
+`/wrapped/<key>` is a one-off year recap for one book club. While the survey is open the link asks eight questions and stores the answers in `wrapped_answers`. `/wrapped/<key>/admin/<admin_token>` shows who has answered and the totals, edits the list of people and opens the results. After that the same link plays a timed story of the year built from the votes.
+
+The page holds no club data. Names of people live in the `wrapped` table, quotes, photos and video are loaded from object storage by the key in the link, so only people with the link can open it. A recap is created by hand: add a row to `wrapped` with the key, an admin token and the club id.

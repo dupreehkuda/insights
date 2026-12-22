@@ -5,6 +5,7 @@ mod pages;
 mod repository;
 mod santa;
 mod service;
+mod wrapped;
 
 use actix_files::Files;
 use actix_web::middleware::DefaultHeaders;
@@ -45,6 +46,11 @@ async fn main() -> std::io::Result<()> {
                     .service(pages::insights_summary)
                     .service(pages::restore_link)
                     .service(pages::wrapped)
+                    .service(pages::wrapped_admin)
+                    .service(wrapped::state)
+                    .service(wrapped::save_answer)
+                    .service(wrapped::save_settings)
+                    .service(wrapped::delete_respondent)
                     .service(santa::new_game)
                     .service(santa::create_game)
                     .service(santa::admin)
