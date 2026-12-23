@@ -720,54 +720,68 @@ const sets = {
 
     ring({ count, title }, tone) {
         const scene = base(tone, { reach: 4, night: true });
-        const table = cast(new T.Mesh(new T.CylinderGeometry(1.5, 1.5, .16, 72), new T.MeshPhysicalMaterial({ color: "#3a2f28", roughness: .3, clearcoat: .8, clearcoatRoughness: .2 })));
-        const tome = book({ w: .2, h: 1.25, d: .9, color: tone.type, spine: spineMap(title, tone.type, tone.field, 1.25, .2, true) });
+        const table = cast(new T.Mesh(new T.CylinderGeometry(1.5, 1.5, .14, 96), new T.MeshPhysicalMaterial({ color: "#3a2f28", roughness: .3, clearcoat: .8, clearcoatRoughness: .2 })));
+        const tome = book({
+            w: .2, h: 1.15, d: .82, color: tone.type,
+            front: paint(328, 460, (g, cw, ch) => {
+                g.fillStyle = tone.type;
+                g.fillRect(0, 0, cw, ch);
+                g.fillStyle = tone.accent;
+                g.fillRect(0, ch * .82, cw, ch * .18);
+                g.fillStyle = tone.field;
+                g.fillRect(0, ch * .82 - 4, cw, 8);
+                write(g, title.toUpperCase(), { font: caps, size: ch * .15, room: cw * .8, tall: ch * .6, x: cw * .1, y: ch * .1, gap: .96 });
+            }),
+        });
+        const lay = new T.Group();
         const lamp = new T.PointLight(0xffb45a, 0, 12, 1.6);
         const halo = paint(128, 128, (g) => {
             const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
             fade.addColorStop(0, "rgba(255, 214, 140, 1)");
-            fade.addColorStop(.25, "rgba(255, 170, 70, .5)");
+            fade.addColorStop(.3, "rgba(255, 170, 70, .4)");
             fade.addColorStop(1, "rgba(255, 140, 40, 0)");
             g.fillStyle = fade;
             g.fillRect(0, 0, 128, 128);
         });
-        const flameShape = new T.LatheGeometry([[0, 0], [.035, .03], [.045, .08], [.03, .15], [0, .24]].map(([x, y]) => new T.Vector2(x, y)), 12);
-        table.position.y = .08;
-        tome.rotation.set(0, .5, -Math.PI / 2);
-        tome.position.set(.1, .27, .1);
-        lamp.position.set(0, 1.5, 0);
-        scene.add(table, tome, lamp);
+        const tall = .62;
+        const stick = new T.CylinderGeometry(.05, .06, tall, 24).translate(0, tall / 2, 0);
+        const fire = new T.LatheGeometry([[0, 0], [.03, .03], [.04, .08], [.026, .15], [0, .23]].map(([x, y]) => new T.Vector2(x, y)), 16);
+        table.position.y = .07;
+        tome.rotation.z = Math.PI / 2;
+        lay.rotation.y = -Math.PI / 2;
+        lay.position.set(0, .24, .05);
+        lay.add(tome);
+        lamp.position.set(0, 1.6, 0);
+        scene.add(table, lay, lamp);
         const list = Array.from({ length: count }, (_, n) => {
-            const turn = n / count * Math.PI * 2;
-            const tall = .34 + rand(n) * .3;
-            const wax = cast(new T.Mesh(new T.CylinderGeometry(.075, .085, tall, 20), new T.MeshStandardMaterial({ color: tone.paper, roughness: .6, emissive: 0xff9a3c, emissiveIntensity: 0 })));
-            const flame = new T.Mesh(flameShape, new T.MeshBasicMaterial({ color: new T.Color(3, 2.1, 1) }));
+            const turn = (n + .5) / count * Math.PI * 2;
+            const wax = cast(new T.Mesh(stick, new T.MeshStandardMaterial({ color: tone.paper, roughness: .6, emissive: 0xff9a3c, emissiveIntensity: 0 })));
+            const flame = new T.Mesh(fire, new T.MeshBasicMaterial({ color: new T.Color(3, 2.1, 1) }));
             const glow = new T.Sprite(new T.SpriteMaterial({ map: halo, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor, depthWrite: false, transparent: true }));
-            wax.position.set(Math.sin(turn) * 1.24, .16 + tall / 2, -Math.cos(turn) * 1.24);
-            flame.position.set(wax.position.x, .16 + tall + .02, wax.position.z);
-            glow.position.copy(flame.position).setY(flame.position.y + .12);
+            wax.position.set(Math.sin(turn) * 1.26, .14, -Math.cos(turn) * 1.26);
+            flame.position.set(wax.position.x, .14 + tall + .015, wax.position.z);
+            glow.position.copy(flame.position).setY(flame.position.y + .1);
             scene.add(wax, flame, glow);
             return { wax, flame, glow };
         });
         return {
-            scene, frame: [3.3, 2.4], at: [0, .4, 0], view: [.1, .62, 1], lens: 3,
+            scene, frame: [3.5, 2.7], at: [0, .42, 0], view: [0, .6, 1],
             update(t) {
                 let lit = 0;
                 list.forEach(({ wax, flame, glow }, n) => {
-                    const k = out((t - .7 - n * .17) / .7);
-                    const flick = 1 + Math.sin(t * 9 + n * 2.1) * .08 + Math.sin(t * 23 + n) * .05;
+                    const k = out((t - .7 - n * .15) / .7);
+                    const flick = 1 + Math.sin(t * 9 + n * 2.1) * .06 + Math.sin(t * 23 + n) * .03;
                     lit += k;
                     wax.visible = t > 0;
                     wax.scale.y = out((t - n * .04) / .8) || .001;
                     flame.visible = k > 0;
-                    flame.rotation.z = Math.sin(t * 2.3 + n * 1.9) * .16 + Math.sin(t * 5.1 + n) * .06;
                     flame.scale.set(k, k * flick, k);
-                    glow.scale.setScalar(k * (.95 + flick * .45));
-                    glow.material.opacity = k * .85;
+                    glow.scale.setScalar(k * (.4 + flick * .12));
+                    glow.material.opacity = k * .6;
                     wax.material.emissiveIntensity = k * .22;
                 });
-                lamp.intensity = lit * .26 * (1 + Math.sin(t * 7) * .04);
-                table.visible = tome.visible = t > 0;
+                lamp.intensity = lit * .28 * (1 + Math.sin(t * 7) * .03);
+                table.visible = lay.visible = t > 0;
             },
         };
     },
@@ -931,55 +945,77 @@ sets.receipt = ({ books, time }, tone) => {
         return { list, head, tall: head ? 86 : list.length * 37 + 22 };
     });
     const ch = plan.reduce((sum, one) => sum + one.tall, 70);
-    const [w, h] = [3, 3 * ch / cw];
-    const cuts = [new T.Plane(new T.Vector3(0, 1, 0), 1.72), new T.Plane(new T.Vector3(0, -1, 0), 1.72)];
-    const paper = cast(new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({
-        roughness: .88, side: T.DoubleSide, clippingPlanes: cuts, clipShadows: true,
-        map: paint(cw, ch, (g) => {
-            let y = 36;
-            g.fillStyle = tone.paper;
-            g.fillRect(0, 0, cw, ch);
-            grain(g, cw, ch);
-            g.fillStyle = tone.ink;
-            g.textBaseline = "top";
-            for (const { list, head, tall } of plan) {
-                if (head) {
-                    g.save();
-                    g.translate(44, 0);
-                    g.scale(.74, 1);
-                    g.font = caps.replace("$", 40);
-                    g.fillText(list[0], 0, y + 28);
-                    g.restore();
-                    g.fillRect(44, y + 74, cw - 88, 5);
-                } else {
-                    g.font = plain.replace("$", 31);
-                    list.forEach((line, n) => g.fillText(line, 44, y + 12 + n * 37));
-                    g.globalAlpha = .3;
-                    for (let x = 44; x < cw - 44; x += 14) g.fillRect(x, y + tall - 2, 8, 2);
-                    g.globalAlpha = 1;
-                }
-                y += tall;
-            }
-        }),
-    })));
-    const slots = [-1, 1].map((dir) => {
-        const slot = chunk(3.7, .3, .7, tone.type, .35);
-        slot.userData = dir;
-        scene.add(slot);
-        return slot;
+    const [w, r, top, far] = [3, .17, 1.8, .45];
+    const long = w * ch / cw;
+    const arc = Math.PI * r;
+    const spots = [];
+    const marks = [];
+    const sides = [];
+    const steps = [...Array.from({ length: 13 }, (_, n) => n / 12 * arc), ...Array.from({ length: 12 }, (_, n) => arc + (n + 1) / 12 * top * 2), ...Array.from({ length: 12 }, (_, n) => arc + top * 2 + (n + 1) / 12 * arc)];
+    steps.forEach((s, n) => {
+        const turn = s < arc ? Math.PI + s / r : (s - arc - top * 2) / r;
+        const [y, z] = s < arc ? [-top + r * Math.sin(turn), far + r * Math.cos(turn)] : s <= arc + top * 2 ? [-top + s - arc, far + r] : [top + r * Math.sin(turn), far + r * Math.cos(turn)];
+        spots.push(-w / 2, y, z, w / 2, y, z);
+        marks.push(0, s / long, 1, s / long);
+        if (n) sides.push(n * 2 - 2, n * 2 - 1, n * 2, n * 2 - 1, n * 2 + 1, n * 2);
     });
-    paper.position.z = .3;
-    scene.add(paper);
+    const strip = new T.BufferGeometry();
+    strip.setAttribute("position", new T.Float32BufferAttribute(spots, 3));
+    strip.setAttribute("uv", new T.Float32BufferAttribute(marks, 2));
+    strip.setIndex(sides);
+    strip.computeVertexNormals();
+    const sheetMap = paint(cw, ch, (g) => {
+            let y = 36;
+        g.fillStyle = tone.paper;
+        g.fillRect(0, 0, cw, ch);
+        grain(g, cw, ch);
+        g.fillStyle = tone.ink;
+        g.textBaseline = "top";
+        for (const { list, head, tall } of plan) {
+            if (head) {
+                g.save();
+                g.translate(44, 0);
+                g.font = caps.replace("$", 40);
+                g.scale(Math.min(.74, (cw - 88) / g.measureText(list[0]).width), 1);
+                g.fillText(list[0], 0, y + 28);
+                g.restore();
+                g.fillRect(44, y + 74, cw - 88, 5);
+            } else {
+                g.font = plain.replace("$", 31);
+                list.forEach((line, n) => g.fillText(line, 44, y + 12 + n * 37));
+                g.globalAlpha = .3;
+                for (let x = 44; x < cw - 44; x += 14) g.fillRect(x, y + tall - 2, 8, 2);
+                g.globalAlpha = 1;
+            }
+            y += tall;
+        }
+        g.fillStyle = tone.paper;
+        g.fillRect(0, 0, cw, 3);
+        g.fillRect(0, ch - 3, cw, 3);
+    });
+    const paper = cast(new T.Mesh(strip, new T.MeshStandardMaterial({ map: sheetMap, roughness: .88, side: T.DoubleSide })));
+    const rig = new T.Group();
+    for (const y of [-top, top]) {
+        const roll = cast(new T.Mesh(new T.CylinderGeometry(r - .012, r - .012, w + .5, 40), solid(tone.type, .3)));
+        roll.rotation.z = Math.PI / 2;
+        roll.position.set(0, y, far);
+        rig.add(roll);
+        for (const x of [-1, 1]) {
+            const knob = cast(new T.Mesh(new T.CylinderGeometry(r + .06, r + .06, .1, 40), solid(tone.type, .3)));
+            knob.rotation.z = Math.PI / 2;
+            knob.position.set(x * (w / 2 + .3), y, far);
+            rig.add(knob);
+        }
+    }
+    rig.add(paper);
+    scene.add(rig);
     return {
-        scene, frame: [4, 4], at: [0, 0, 0], view: [.12, .05, 1], deep: .3,
+        scene, frame: [4.2, 4.5], at: [0, 0, 0], view: [.12, .05, 1], deep: far + r,
         update(t) {
             const k = sway(t / Math.max(time - 3.4, 4)) * .8 + clamp(t / Math.max(time - 3.4, 4)) * .2;
-            paper.visible = t > 0;
-            for (const slot of slots) {
-                slot.visible = t > 0;
-                slot.position.set(slot.userData * (1 - out(t / 1.1)) * 5, slot.userData * 1.86, .3);
-            }
-            paper.position.y = -1.72 - h / 2 + 1.2 * out(t / 1.4) + k * (h - 2.3);
+            rig.visible = t > 0;
+            rig.position.y = (1 - land(t / 1.2)) * 3.4;
+            sheetMap.offset.y = 1 - (arc + k * (long + 1.5)) / long;
         },
     };
 };
@@ -1207,7 +1243,6 @@ export async function studio() {
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.VSMShadowMap;
-    renderer.localClippingEnabled = true;
 
     function draw() {
         const { page, box, frame, view, at, scene } = now;
