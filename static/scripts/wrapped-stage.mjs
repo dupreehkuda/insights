@@ -647,7 +647,7 @@ const sets = {
             return bar;
         });
         const marks = [0, 6, 12, 18].map((hour) => flat(decal(.5, .5, words(String(hour), tone.type, caps, 100, 100, 64)), at(hour, .7)[0] + .06, .008, at(hour, .7)[1]));
-        const peak = new T.Sprite(new T.SpriteMaterial({ map: words(String(top), tone.type, caps, 128, 100, 84), transparent: true, depthWrite: false }));
+        const peak = new T.Sprite(new T.SpriteMaterial({ map: words(String(top), tone.type, caps, 128, 100, 84), transparent: true, alphaTest: .3 }));
         const [px, pz] = at(hours.indexOf(top), 1.42);
         peak.position.set(px + .1, 2.72, pz);
         peak.scale.set(.62, .48, 1);
@@ -659,7 +659,7 @@ const sets = {
         arm.add(hand, hub);
         scene.add(face, peak, arm, ...marks);
         return {
-            scene, frame: [3.9, 3.9], at: [0, .62, 0], view: [.16, .72, 1], lens: 2,
+            scene, frame: [3.9, 4.9], at: [0, 1, 0], view: [.16, .72, 1], lens: 2,
             update(t) {
                 const sweep = Math.max(t - 1.2, 0) * .9;
                 arm.visible = t > 1.2;
