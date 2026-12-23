@@ -701,7 +701,7 @@ const sets = {
         })), 0, .008, -3.12);
         scene.add(mesh, head);
         return {
-            scene, frame: [4.1, 4.4], at: [0, .1, -.1], view: [.16, .8, 1], lens: 2,
+            scene, frame: [4.7, 4.6], at: [0, .1, 0], view: [.16, .8, 1], lens: 2,
             update(t) {
                 cells.forEach(({ x, z, tall, kind, day }, n) => {
                     const k = out((t - day * .004) / .8);
