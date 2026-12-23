@@ -388,8 +388,6 @@ body::after {
 .window.real::after { content: none; }
 .label { position: absolute; right: var(--right); bottom: var(--base); left: var(--left); z-index: 2; padding: 14px 16px 18px; background: var(--field); color: var(--type); }
 .label .by { width: fit-content; margin: 0; }
-.quote.echo { flex-direction: column; gap: 0; justify-content: center; }
-.ghost span { color: transparent; -webkit-text-stroke: 2px var(--type); }
 [data-kind="quote"][data-shape="3"] .quote { position: relative; flex: none; margin: auto 0; padding: clamp(20px, 6vw, 44px); background: var(--type); color: var(--field); }
 [data-kind="quote"][data-shape="3"] .quote::after { content: ""; position: absolute; top: 100%; left: clamp(20px, 6vw, 44px); width: 34px; height: 28px; background: var(--type); clip-path: polygon(0 0, 100% 0, 0 100%); }
 .credit { flex: none; margin: 0; font: italic 400 12px/1.4 var(--text); opacity: .75; }

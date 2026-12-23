@@ -418,8 +418,7 @@ const kinds = {
         if (shape === 1) view(page, story).classList.add("real");
         if (short) {
             box.replaceChildren();
-            box.classList.add("echo");
-            for (const ghost of [true, true, false]) wall(box, story.quote, .1).classList.toggle("ghost", ghost);
+            wall(box, story.quote, .24);
             return;
         }
         if (shape === 3) return void (text.style.fontSize = `${tier * 1.25}px`);
