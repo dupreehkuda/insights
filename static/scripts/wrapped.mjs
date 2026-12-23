@@ -1,5 +1,4 @@
 import { el, load, plural, questions, resolve } from "./wrapped-core.mjs";
-import { engine } from "./wrapped-sound.mjs";
 
 const root = document.documentElement;
 const bars = document.getElementById("bars");
@@ -222,19 +221,68 @@ const kinds = {
         page.append(el("p", "part rise", story.part));
         wall(page, story.title, .6, "h1");
     },
-    ticker(page, story) {
-        const items = story.ticker || dishes;
-        const share = Math.ceil(items.length / 3);
-        const tape = el("div", "tape");
-        for (let k = 0; k < 3; k++) {
-            const run = el("div", "run");
-            run.style.setProperty("--n", k);
-            const line = `${items.slice(k * share, (k + 1) * share).join(" ✦ ")} ✦ `;
-            run.append(el("div", "", line + line));
-            tape.append(run);
+    marquee(page, story) {
+        const reel = el("div", "reel");
+        const share = Math.ceil(story.ticker.length / 6);
+        for (let k = 0; k < 6; k++) {
+            const row = el("div", "row");
+            const line = `${story.ticker.slice(k * share, (k + 1) * share).join(" ✦ ")} ✦ `;
+            row.style.setProperty("--n", k);
+            row.append(el("div", "", line + line));
+            reel.append(row);
         }
-        page.append(tape);
-        num(page, story.big, .26);
+        page.append(reel);
+        num(page, story.big, .2);
+        page.append(el("p", "note", story.text));
+    },
+    field(page, story) {
+        const box = el("div", "dots");
+        const total = Math.min(Number(story.big), 600);
+        page.append(box);
+        num(page, story.big, .18);
+        page.append(el("p", "note", story.text));
+        box.style.setProperty("--side", `${Math.floor(Math.sqrt(box.clientWidth * box.clientHeight / total) * .95)}px`);
+        for (let n = 0; n < total; n++) box.appendChild(el("i")).style.setProperty("--n", n);
+    },
+    receipt(page, story) {
+        const box = el("div", "roll");
+        const list = el("ul", "bill");
+        for (const book of content.books.filter((one) => one.dishes)) {
+            list.append(el("li", "head", book.title));
+            for (const dish of book.dishes) list.append(el("li", "", dish));
+        }
+        box.append(list);
+        page.append(box);
+        num(page, story.big, .14);
+        page.append(el("p", "note", story.text));
+        list.style.setProperty("--from", `${box.clientHeight}px`);
+        list.style.setProperty("--to", `${box.clientHeight - list.offsetHeight - 12}px`);
+    },
+    ring(page, story) {
+        const box = el("div", "ring");
+        const disc = view(box, story);
+        page.append(box);
+        num(page, story.big, .18);
+        page.append(el("p", "note", story.text));
+        disc.className = "disc";
+        box.style.setProperty("--reach", `${disc.offsetWidth / 2 + Math.max(18, disc.offsetWidth * .11)}px`);
+        for (let n = 0; n < Number(story.big); n++) box.appendChild(el("b")).style.cssText = `--n: ${n}; --turn: ${n * 360 / Number(story.big)}deg`;
+    },
+    year(page, story) {
+        const grid = el("div", "year");
+        let day = 0;
+        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].forEach((count, month) => {
+            const row = el("div");
+            row.style.setProperty("--n", month);
+            row.append(el("span", "", "ЯФМАМИИАСОНД"[month]));
+            for (let k = 0; k < 31; k++) {
+                day += k < count;
+                row.append(el("i", k >= count ? "none" : story.meets.includes(day) ? "met" : day > story.gap[0] && day < story.gap[1] ? "gap" : ""));
+            }
+            grid.append(row);
+        });
+        page.append(grid);
+        num(page, story.big, .16);
         page.append(el("p", "note", story.text));
     },
     notes(page, story) {
@@ -293,23 +341,28 @@ const kinds = {
         if (story.big) num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
-    hours(page, story) {
+    dial(page, story) {
         const top = Math.max(...story.hours);
-        const chart = el("div", "chart");
-        story.hours.forEach((value, hour) => {
-            const bar = el("i", value === top ? "peak" : "");
-            bar.style.cssText = `--v: ${value / top}; --n: ${hour}`;
-            if (hour % 6 === 0) bar.dataset.hour = hour;
-            if (value === top) bar.append(el("b", "", value));
-            chart.append(bar);
-        });
-        page.append(chart);
+        const at = (hour, reach) => [100 + reach * Math.cos(hour / 12 * Math.PI - Math.PI / 2), 100 + reach * Math.sin(hour / 12 * Math.PI - Math.PI / 2)].map((v) => v.toFixed(1));
+        const bars = story.hours.map((value, hour) => {
+            const [x1, y1] = at(hour, 37);
+            const [x2, y2] = at(hour, 40 + 58 * value / top);
+            return `<line class="${value === top ? "peak" : ""}" style="--n: ${hour}" pathLength="1" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+        }).join("");
+        const marks = [0, 6, 12, 18].map((hour) => `<text x="${at(hour, 24)[0]}" y="${at(hour, 24)[1]}">${hour}</text>`).join("");
+        const peak = story.hours.indexOf(top);
+        page.append(art("dial", `<svg viewBox="-10 -10 220 220"><circle cx="100" cy="100" r="34"/>${bars}${marks}<text class="top" x="${at(peak, 106)[0]}" y="${at(peak, 106)[1]}">${top}</text></svg>`));
         num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
     photo(page, story) {
         const box = story.shape ? null : view(page, story);
         num(page, story.big, .2);
+        if (story.meter) {
+            const meter = el("div", "meter");
+            for (let n = 0; n < story.meter[1]; n++) meter.appendChild(el("i", n >= story.meter[1] - story.meter[0] ? "lit" : "")).style.setProperty("--n", n);
+            page.append(meter);
+        }
         page.append(el("p", "note", story.text));
         page.dataset.shape = story.shape || 0;
         if (story.stamp) (box || view(page, story)).append(el("b", "stamp", story.stamp));
@@ -318,6 +371,7 @@ const kinds = {
     quote(page, story) {
         const shape = story.photo ? story.shape || 0 : 3;
         const short = story.quote.length <= 18;
+        const tier = innerHeight * (short ? .07 : story.quote.length > 110 ? .027 : story.quote.length > 44 ? .034 : .046);
         const by = el("p", "by rise", story.by);
         const box = el("blockquote", "quote");
         const text = el("p");
@@ -334,15 +388,18 @@ const kinds = {
             view(page, story).classList.add("real");
             label.append(by, box);
             page.append(label);
-            text.style.fontSize = `${innerHeight * (short ? .07 : story.quote.length > 110 ? .027 : story.quote.length > 44 ? .034 : .046)}px`;
+            text.style.fontSize = `${tier}px`;
             return;
         }
         page.append(by, box);
         if (shape === 1) view(page, story).classList.add("real");
         if (short) {
             box.replaceChildren();
-            return void wall(box, story.quote, .18);
+            box.classList.add("echo");
+            for (const ghost of [true, true, false]) wall(box, story.quote, .1).classList.toggle("ghost", ghost);
+            return;
         }
+        if (shape === 3) return void (text.style.fontSize = `${tier * 1.25}px`);
         let low = 16;
         let top = innerHeight * (shape === 3 ? .1 : .056);
         for (let k = 0; k < 8; k++) {
@@ -629,7 +686,6 @@ function activate(n) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
         root.style.setProperty("--time", `${lasts(story)}s`);
         pages[n].classList.add("live");
-        sound?.cue(story.hue, story.tease ? beatOf(story) : 0, ["quote", "credits", "card"].includes(story.kind));
         for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(story));
         pages[n].querySelector("video")?.play().catch(() => {});
         if (old) setTimeout(() => { if (pages[at] !== old) old.classList.remove("live"); }, 1000);
@@ -673,26 +729,16 @@ function go(step, from) {
 }
 
 function player(loud) {
-    const Context = window.AudioContext || window.webkitAudioContext;
-    if (content.music) {
-        const track = new Audio(media(content.music));
-        track.loop = true;
-        track.muted = !loud;
-        track.play().catch(() => {});
-        return { cue() {}, hold: (on) => (on ? track.pause() : track.play().catch(() => {})), mute: (on) => { track.muted = on; } };
-    }
-    if (!Context) return null;
-    const ctx = new Context();
-    const synth = engine(ctx);
-    synth.level(loud ? .7 : 0);
-    ctx.resume();
-    setInterval(synth.tick, 80);
-    return { cue: synth.cue, hold: (on) => (on ? ctx.suspend() : ctx.resume()), mute: (on) => synth.level(on ? 0 : .7) };
+    const track = new Audio(media(content.music));
+    track.loop = true;
+    track.muted = !loud;
+    track.play().catch(() => {});
+    return { hold: (on) => (on ? track.pause() : track.play().catch(() => {})), mute: (on) => { track.muted = on; } };
 }
 
 function begin(box, loud) {
     const toggle = art("", `<button class="sound" type="button" aria-label="Звук" aria-pressed="${loud}"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.500 8.500a5 5 0 0 1 0 7"/><path class="no" d="M16 9l5 6M21 9l-5 6"/></svg></button>`).firstElementChild;
-    sound = player(loud);
+    sound = content.music ? player(loud) : null;
     muted = !loud;
     started = true;
     toggle.addEventListener("click", () => {
@@ -702,7 +748,7 @@ function begin(box, loud) {
     });
     box.classList.add("off");
     setTimeout(() => box.remove(), 900);
-    document.body.append(toggle);
+    if (sound) document.body.append(toggle);
     locate();
 }
 
@@ -713,9 +759,10 @@ function invite() {
     document.body.append(box);
     band(box, "итоги года");
     wall(box, "Итоги года готовы", .34, "h1");
-    box.append(el("p", "text", `${deck.length} ${plural(deck.length, "обложка", "обложки", "обложек")}, около ${mins} ${plural(mins, "минуты", "минут", "минут")}. Со звуком лучше.`));
-    box.appendChild(el("button", "again", "Смотреть со звуком")).addEventListener("click", () => begin(box, true));
-    box.appendChild(el("button", "quiet", "Смотреть без звука")).addEventListener("click", () => begin(box, false));
+    box.append(el("p", "text", `${deck.length} ${plural(deck.length, "обложка", "обложки", "обложек")}, около ${mins} ${plural(mins, "минуты", "минут", "минут")}.${content.music ? " Со звуком лучше." : ""}`));
+    box.appendChild(el("button", "again", content.music ? "Смотреть со звуком" : "Смотреть")).addEventListener("click", () => begin(box, !!content.music));
+    if (content.music) box.appendChild(el("button", "quiet", "Смотреть без звука")).addEventListener("click", () => begin(box, false));
+    if (content.credit) box.append(el("p", "credit", content.credit));
 }
 
 function lasts(story) {
