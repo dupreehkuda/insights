@@ -438,7 +438,7 @@ const sets = {
         }
         scene.add(rig);
         return {
-            scene, frame: [3.5, 4.5], at: [0, 0, 0], view: [.1, .05, 1],
+            scene, frame: [3.5, 4.5], at: [0, 0, 0], view: [.1, .05, 1], deep: .55, lens: 3,
             update(t) {
                 const k = t / 1.5;
                 const tip = fall ? land((t - 1) / 1.3) : 0;
@@ -581,7 +581,7 @@ const sets = {
             }
         }
         return {
-            scene, frame: pools ? [4.3, 4.4] : [4.3, 2.4], at: [0, pools ? -.15 : -.1, 0], view: [.12, .04, 1],
+            scene, frame: pools ? [4.3, 4.4] : [4.3, 2.4], at: [0, pools ? -.15 : -.1, 0], view: [.12, .04, 1], deep: .45,
             update(t) {
                 const k = t / 1.4;
                 rig.visible = t > 0;
@@ -613,7 +613,7 @@ const sets = {
         for (let n = 0; n < total; n++) mesh.setColorAt(n, tints[Math.floor(rand(n + .5) * tints.length)]);
         scene.add(mesh);
         return {
-            scene, frame: [4.1, 3.1], at: [0, 0, 0], view: [.12, 1, .82],
+            scene, frame: [4.1, 3.1], at: [0, 0, 0], view: [.12, 1, .82], lens: 3.5,
             update(t) {
                 for (let n = 0; n < total; n++) {
                     const k = (t - n / total * 2.6) / 1.2;
@@ -659,7 +659,7 @@ const sets = {
         arm.add(hand, hub);
         scene.add(face, peak, arm, ...marks);
         return {
-            scene, frame: [3.9, 3.9], at: [0, .62, 0], view: [.16, .72, 1],
+            scene, frame: [3.9, 3.9], at: [0, .62, 0], view: [.16, .72, 1], lens: 2,
             update(t) {
                 const sweep = Math.max(t - 1.2, 0) * .9;
                 arm.visible = t > 1.2;
@@ -701,7 +701,7 @@ const sets = {
         })), 0, .008, -3.12);
         scene.add(mesh, head);
         return {
-            scene, frame: [4.7, 4.6], at: [0, .1, 0], view: [.16, .8, 1], lens: 2,
+            scene, frame: [4.7, 4.6], at: [0, .1, 0], view: [.16, .8, 1], lens: 1.4,
             update(t) {
                 cells.forEach(({ x, z, tall, kind, day }, n) => {
                     const k = out((t - day * .004) / .8);
@@ -750,7 +750,7 @@ const sets = {
             return { wax, flame, glow };
         });
         return {
-            scene, frame: [3.3, 2.4], at: [0, .4, 0], view: [.1, .62, 1],
+            scene, frame: [3.3, 2.4], at: [0, .4, 0], view: [.1, .62, 1], lens: 3,
             update(t) {
                 let lit = 0;
                 list.forEach(({ wax, flame, glow }, n) => {
@@ -841,7 +841,7 @@ sets.talk = ({ words: said }, tone) => {
         return rig;
     });
     return {
-        scene, frame: [4.3, said.length * step + .3], at: [0, -.1, 0], view: [.1, .04, 1],
+        scene, frame: [4.3, said.length * step + .3], at: [0, -.1, 0], view: [.1, .04, 1], deep: .44,
         update(t) {
             list.forEach((rig, n) => {
                 const { x, y, turn } = rig.userData;
@@ -909,7 +909,7 @@ sets.card = ({ label, title, books, stamps = {}, totals }, tone) => {
     rig.add(paper);
     scene.add(rig);
     return {
-        scene, frame: [3.7, 5], at: [0, 0, 0], view: [.1, .03, 1],
+        scene, frame: [3.7, 5], at: [0, 0, 0], view: [.1, .03, 1], deep: .4,
         update(t) {
             const k = t / 1.5;
             rig.visible = t > 0;
@@ -971,7 +971,7 @@ sets.receipt = ({ books, time }, tone) => {
     paper.position.z = .3;
     scene.add(paper);
     return {
-        scene, frame: [4, 4], at: [0, 0, 0], view: [.12, .05, 1],
+        scene, frame: [4, 4], at: [0, 0, 0], view: [.12, .05, 1], deep: .3,
         update(t) {
             const k = sway(t / Math.max(time - 3.4, 4)) * .8 + clamp(t / Math.max(time - 3.4, 4)) * .2;
             paper.visible = t > 0;
@@ -1126,7 +1126,7 @@ function film(renderer) {
         varying vec2 vUv;
         #include <packing>
         float ring(float depth) {
-            return clamp(abs(-perspectiveDepthToViewZ(depth, near, far) - focus) / focus * blur, 0., 1.);
+            return clamp(abs(-perspectiveDepthToViewZ(depth, near, far) - focus) / focus * blur - .08, 0., 1.);
         }
         void main() {
             vec4 sum = texture2D(map, vUv);
@@ -1134,8 +1134,8 @@ function film(renderer) {
             float own = ring(depth);
             float count = 1.;
             float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
-            for (int n = 1; n <= 20; n++) {
-                float part = sqrt(float(n) / 20.);
+            for (int n = 1; n <= 28; n++) {
+                float part = sqrt(float(n) / 28.);
                 float turn = float(n) * 2.39996 + spin;
                 vec2 uv = vUv + vec2(cos(turn), sin(turn)) * part * px;
                 float other = texture2D(deep, uv).x;
@@ -1231,7 +1231,7 @@ export async function studio() {
         now.ratio = wide / high;
         now.update(now.t - now.beat);
         now.motes(now.t);
-        lens.shoot(scene, camera, reach, now.lens || 4.5);
+        lens.shoot(scene, camera, reach - (now.deep || 0), now.lens || .8);
     }
 
     function fit() {
