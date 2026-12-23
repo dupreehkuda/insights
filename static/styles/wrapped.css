@@ -246,7 +246,9 @@ body::after {
 .live .window { animation: unroll 1.3s var(--snap) var(--beat) both; }
 .live .window i { animation: zoom calc(var(--time) + 1s) linear var(--beat) both; }
 @keyframes unroll { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-@keyframes zoom { from { scale: 1.14; } }
+@keyframes zoom { from { scale: 1.2; } }
+.window i, .window video { scale: 1.07; translate: calc(var(--tx, 0) * -14px) calc(var(--ty, 0) * -10px); }
+.timed :is(.num, .label) { translate: calc(var(--tx, 0) * 6px) calc(var(--ty, 0) * 4px); }
 .film { background: var(--paper); }
 .film video { filter: grayscale(1) contrast(1.12); mix-blend-mode: normal; }
 .seal {
