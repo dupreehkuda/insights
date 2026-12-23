@@ -234,19 +234,34 @@ const kinds = {
             tape.append(run);
         }
         page.append(tape);
-        num(page, story.big, .3);
+        num(page, story.big, .26);
         page.append(el("p", "note", story.text));
     },
     notes(page, story) {
-        const grid = el("div", "cells");
-        for (const [title, times] of story.notes) {
-            for (let k = 0; k < times; k++) {
-                const cell = el("span", `cell${title === story.hit ? " hit" : ""}`, title);
-                cell.style.setProperty("--n", grid.children.length);
-                grid.append(cell);
+        const votes = new Map();
+        const box = el("div", story.chart || "cells");
+        for (const [title, times] of story.notes) votes.set(title, (votes.get(title) || 0) + times);
+        if (story.chart === "rank") {
+            const most = Math.max(...votes.values());
+            [...votes].sort((a, b) => b[1] - a[1]).forEach(([title, times], n) => {
+                const row = el("div", title === story.hit ? "hit" : "");
+                const bar = el("i");
+                bar.style.cssText = `--v: ${times / most}; --n: ${n}`;
+                bar.append(el("b", "", times));
+                row.append(el("span", "", title), bar);
+                box.append(row);
+            });
+        } else {
+            for (const [title, times] of story.notes) {
+                for (let k = 0; k < times; k++) {
+                    const cell = el("span", `cell${title === story.hit ? " hit" : ""}`, story.chart ? "" : title);
+                    cell.style.setProperty("--n", box.children.length);
+                    box.append(cell);
+                }
             }
         }
-        page.append(grid);
+        page.append(box);
+        if (story.chart === "units") page.append(el("p", "pick rise", `«${story.hit}»`));
         num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
@@ -293,38 +308,50 @@ const kinds = {
         page.append(el("p", "note", story.text));
     },
     photo(page, story) {
-        const box = view(page, story);
-        if (story.stamp) box.append(el("b", "stamp", story.stamp));
+        const box = story.shape ? null : view(page, story);
         num(page, story.big, .2);
         page.append(el("p", "note", story.text));
+        page.dataset.shape = story.shape || 0;
+        if (story.stamp) (box || view(page, story)).append(el("b", "stamp", story.stamp));
+        else if (!box) view(page, story);
     },
     quote(page, story) {
-        page.append(el("p", "by rise", story.by));
-        if (story.quote.length <= 18) {
-            wall(page, story.quote, .3, "blockquote");
-        } else {
-            const box = el("blockquote", "quote");
-            const text = el("p");
-            story.quote.split(" ").forEach((word, n) => {
-                const part = el("span", "", word);
-                part.style.setProperty("--n", n);
-                text.append(part, " ");
-            });
-            box.append(text);
-            page.append(box);
-            if (story.photo) view(page, story);
-            let low = 16;
-            let top = innerHeight * .14;
-            for (let k = 0; k < 8; k++) {
-                const mid = (low + top) / 2;
-                text.style.fontSize = `${mid}px`;
-                if (text.offsetHeight > box.clientHeight || text.scrollWidth > box.clientWidth) top = mid;
-                else low = mid;
-            }
-            text.style.fontSize = `${low}px`;
+        const shape = story.photo ? story.shape || 0 : 3;
+        const short = story.quote.length <= 18;
+        const by = el("p", "by rise", story.by);
+        const box = el("blockquote", "quote");
+        const text = el("p");
+        page.dataset.shape = shape;
+        story.quote.split(" ").forEach((word, n) => {
+            const part = el("span", "", word);
+            part.style.setProperty("--n", n);
+            text.append(part, " ");
+        });
+        box.append(text);
+        if (shape === 0) view(page, story).classList.add("real");
+        if (shape === 2) {
+            const label = el("div", "label");
+            view(page, story).classList.add("real");
+            label.append(by, box);
+            page.append(label);
+            text.style.fontSize = `${innerHeight * (short ? .07 : story.quote.length > 110 ? .027 : story.quote.length > 44 ? .034 : .046)}px`;
             return;
         }
-        if (story.photo) view(page, story);
+        page.append(by, box);
+        if (shape === 1) view(page, story).classList.add("real");
+        if (short) {
+            box.replaceChildren();
+            return void wall(box, story.quote, .18);
+        }
+        let low = 16;
+        let top = innerHeight * (shape === 3 ? .1 : .056);
+        for (let k = 0; k < 8; k++) {
+            const mid = (low + top) / 2;
+            text.style.fontSize = `${mid}px`;
+            if (text.offsetHeight > box.clientHeight || text.scrollWidth > box.clientWidth) top = mid;
+            else low = mid;
+        }
+        text.style.fontSize = `${low}px`;
     },
     plate(page, story) {
         const table = el("div", "table");
@@ -422,7 +449,7 @@ const kinds = {
 };
 
 function beatOf(story) {
-    return story.beat ?? (story.setup ? 3 : .3);
+    return story.beat ?? (story.tease ? 3 : story.setup ? 1 : .3);
 }
 
 function prepare(n) {
@@ -431,9 +458,10 @@ function prepare(n) {
     if (!page || page.dataset.ready) return;
     page.dataset.ready = "1";
     band(page, `№ ${n + 1}`);
+    if (story.setup && !story.tease) page.append(el("h2", "lead", story.setup));
     kinds[story.kind](page, story);
     if (story.note) page.append(el("p", "mine", story.note));
-    if (!story.setup) return;
+    if (!story.tease) return;
     const card = el("div", "setup");
     card.setAttribute("aria-hidden", "true");
     page.append(card);
@@ -601,7 +629,7 @@ function activate(n) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
         root.style.setProperty("--time", `${lasts(story)}s`);
         pages[n].classList.add("live");
-        sound?.cue(story.hue, story.setup ? beatOf(story) : 0, ["quote", "credits", "card"].includes(story.kind));
+        sound?.cue(story.hue, story.tease ? beatOf(story) : 0, ["quote", "credits", "card"].includes(story.kind));
         for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(story));
         pages[n].querySelector("video")?.play().catch(() => {});
         if (old) setTimeout(() => { if (pages[at] !== old) old.classList.remove("live"); }, 1000);
@@ -691,7 +719,7 @@ function invite() {
 }
 
 function lasts(story) {
-    return story.time || (story.setup ? 9 : 6.5);
+    return story.time || (story.tease ? 9 : story.setup ? 7.5 : 6.5);
 }
 
 function pause(on) {
