@@ -234,7 +234,7 @@ const kinds = {
             tape.append(run);
         }
         page.append(tape);
-        num(page, story.big, .3);
+        num(page, story.big, .26);
         page.append(el("p", "note", story.text));
     },
     notes(page, story) {
