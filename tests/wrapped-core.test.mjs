@@ -69,3 +69,19 @@ test("keeps a screen up for as long as its text takes to read", () => {
     assert.equal(lasts({ kind: "card", time: 30 }), 30);
     assert.equal(lasts({ kind: "card", setup: "Весь год на одной карточке", time: 12 }), 16);
 });
+
+test("turns a fact into a guess with the real answer among the options", () => {
+    const deck = [
+        { kind: "field", big: "{insights}", guess: { ask: "Сколько инсайтов?", options: ["90", "130", "{insights}", "240"], right: "{insights}" } },
+        { kind: "winner", poll: "bestClub", tease: true, guess: { ask: "Какую книгу назвали любимой?" } },
+        { kind: "talk", poll: "agree", tease: true, guess: { ask: "С кем соглашаются?" } },
+    ];
+    const state = { stats, answers: {}, people: ["Аня", "Боря", "Вера"], results: [["bestClub", "Гроздья гнева", 3], ["bestClub", "Голос земли", 3], ["bestClub", "Машина времени", 1], ["agree", "Аня", 2]] };
+    const [count, book, talk] = resolve(deck, state, [{ title: "Гроздья гнева" }, { title: "Голос земли" }, { title: "Машина времени" }, { title: "Две крепости" }, { title: "Табия тридцать два" }]);
+    assert.deepEqual(count.guess, { ask: "Сколько инсайтов?", right: ["173"], options: ["90", "130", "173", "240"] });
+    assert.deepEqual(book.guess.right, ["Гроздья гнева", "Голос земли"]);
+    assert.deepEqual([...book.guess.options].sort(), ["Голос земли", "Гроздья гнева", "Две крепости", "Машина времени"]);
+    assert.equal(book.tease, false);
+    assert.deepEqual([...talk.guess.options].sort(), ["Аня", "Боря", "Вера"]);
+    assert.equal(resolve([{ kind: "winner", poll: "bestClub", tease: true, guess: { ask: "?" } }], { ...state, results: [["bestClub", "Гроздья гнева", 1]] })[0].tease, true);
+});

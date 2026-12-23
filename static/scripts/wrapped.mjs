@@ -39,10 +39,12 @@ const survey = [
     ...asks.map((ask, n) => ({ look: "b", hue: ["sun", "sea", "jam", "rose"][n % 4], ask })),
     { look: "c", hue: "sun", done: true },
 ];
-const deck = timed ? dress(resolve(content.wrapped, state)) : survey;
+const deck = timed ? dress(resolve(content.wrapped, state, content.books)) : survey;
 const stage = await studio;
 const sets = new Map();
 const queue = new Map();
+const told = new Set();
+const score = { hit: 0, all: 0 };
 const notice = el("p", "notice");
 let sending = false;
 let started = !timed;
@@ -524,11 +526,60 @@ const kinds = {
         });
         page.append(grid);
         wall(page, story.title, .2, "h1");
+        page.append(el("p", "mine score"));
         again.style.setProperty("--d", "1s");
         again.addEventListener("click", () => glide(0));
         page.append(again);
     },
 };
+
+function burst(node) {
+    for (let k = 0; k < 28; k++) {
+        const bit = el("i", "bit");
+        bit.style.cssText = `left: ${15 + Math.random() * 70}%; --x: ${(Math.random() - .5) * 340}px; --y: ${-70 - Math.random() * 300}px; --r: ${Math.random() * 720 - 360}deg; --d: ${Math.random() * .12}s`;
+        node.append(bit);
+    }
+}
+
+function quiz(page, story) {
+    const { ask, options, right } = story.guess;
+    const card = el("div", "quiz");
+    const picks = el("div", `choices${options.some((one) => one.length > 6) ? " long" : ""}`);
+    const say = el("p", "say");
+    band(card, "угадайте");
+    card.append(el("p", "tag", "Вопрос залу"));
+    page.append(card);
+    wall(card, ask, .28);
+    options.forEach((option, k) => {
+        const pick = el("button", "choice", option);
+        pick.type = "button";
+        pick.style.setProperty("--n", k);
+        pick.addEventListener("click", () => {
+            const hit = right.includes(option);
+            if (told.has(story)) return;
+            told.add(story);
+            score.all++;
+            score.hit += hit;
+            pick.classList.add("own");
+            navigator.vibrate?.(15);
+            setTimeout(() => {
+                for (const one of picks.children) one.classList.toggle("true", right.includes(one.textContent));
+                card.classList.add("told");
+                say.textContent = hit ? "Точно!" : "Мимо. Смотрите";
+                if (hit) burst(pick);
+            }, 500);
+            setTimeout(() => {
+                card.classList.add("gone");
+                setTimeout(() => card.remove(), 900);
+                if (pages[at] !== page) return;
+                root.classList.remove("held");
+                start(at);
+            }, 2300);
+        });
+        picks.append(pick);
+    });
+    card.append(picks, say, el("p", "hint", "Выберите вариант. Правильный ответ покажем сразу после."));
+}
 
 function prepare(n) {
     const page = pages[n];
@@ -539,6 +590,7 @@ function prepare(n) {
     if (story.setup && !story.tease) page.append(el("h2", "lead", story.setup));
     kinds[story.kind](page, story);
     if (story.note) page.append(el("p", "mine", story.note));
+    if (story.guess && !told.has(story)) quiz(page, story);
     if (!story.tease) return;
     const card = el("div", "setup");
     card.setAttribute("aria-hidden", "true");
@@ -698,6 +750,17 @@ function drawBars() {
     }));
 }
 
+function start(n) {
+    const tally = pages[n].querySelector(".score");
+    pages[n].classList.add("live");
+    stage?.show(sets.get(pages[n]), pages[n]);
+    for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(deck[n]));
+    pages[n].querySelector("video")?.play().catch(() => {});
+    if (!tally) return;
+    tally.hidden = !score.all;
+    tally.textContent = `Угадано ${score.hit} из ${score.all}`;
+}
+
 function activate(n) {
     if (n === at || n < 0) return;
     const old = pages[at];
@@ -706,10 +769,14 @@ function activate(n) {
     if (timed) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
         root.style.setProperty("--time", `${lasts(story)}s`);
-        pages[n].classList.add("live");
-        stage?.show(sets.get(pages[n]), pages[n]);
-        for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(story));
-        pages[n].querySelector("video")?.play().catch(() => {});
+        old?.classList.remove("asking");
+        root.classList.toggle("held", !!story.guess && !told.has(story));
+        if (story.guess && !told.has(story)) {
+            pages[n].classList.add("asking");
+            stage?.show(undefined, pages[n]);
+        } else {
+            start(n);
+        }
         if (old) setTimeout(() => { if (pages[at] !== old) old.classList.remove("live"); }, 1000);
     } else if (old?.contains(document.activeElement)) {
         document.activeElement.blur();
@@ -777,7 +844,7 @@ function begin(box, loud) {
 
 function invite() {
     const box = el("section", "page look-b gate live");
-    const mins = Math.round(deck.reduce((sum, story) => sum + lasts(story), 0) / 60);
+    const mins = Math.round(deck.reduce((sum, story) => sum + lasts(story) + (story.guess ? 8 : 0), 0) / 60);
     box.style.setProperty("--beat", ".2s");
     document.body.append(box);
     band(box, "итоги года");
@@ -838,6 +905,7 @@ document.addEventListener("keydown", (e) => {
         e.preventDefault();
         go(-1);
     }
+    if (/^[1-4]$/.test(e.key)) pages[at]?.querySelectorAll(".quiz:not(.told) .choice")[e.key - 1]?.click();
     if (e.key === " " && timed) {
         e.preventDefault();
         pause(!root.classList.contains("paused"));

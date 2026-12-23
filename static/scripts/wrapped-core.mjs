@@ -66,11 +66,16 @@ export function fillIn(text, stats) {
     return text.replace(/\{(\w+)(?::([^}]+))?\}/g, (_, name, forms) => forms ? plural(values[name], ...forms.split("|")) : values[name].toLocaleString("ru-RU"));
 }
 
+function mixed(list, seed) {
+    const rank = (text) => [...seed + text].reduce((sum, char) => (sum * 31 + char.codePointAt(0)) % 1000003, 7);
+    return [...list].sort((a, b) => rank(a) - rank(b));
+}
+
 function leaders(list = []) {
     return list.filter((one) => one[1] === list[0][1]).map((one) => one[0]);
 }
 
-function verdict(story, list, mine) {
+function verdict(story, list, mine, pool) {
     const short = (answer) => story.kind === "plate" ? answer.split(": ").pop() : answer;
     const name = (answer) => story.kind === "talk" ? answer : `«${short(answer)}»`;
     const top = leaders(list);
@@ -79,6 +84,9 @@ function verdict(story, list, mine) {
     const tie = top.length > 1 ? ` Столько же голосов: ${top.slice(1).map(name).join(", ")}.` : "";
     const own = !mine ? "" : top.some((one) => fold(one) === fold(mine)) ? "Ваш голос тоже здесь." : `Ваш голос: ${name(mine)}.`;
     const out = { ...story, text: votes + tie, note: own };
+    const picks = [...new Set([...list.map((one) => short(one[0])), ...pool])].slice(0, 4);
+    out.guess = story.guess && picks.length > 1 ? { ask: story.guess.ask, right: top.map(short), options: mixed(picks, story.poll) } : null;
+    out.tease = story.tease && !out.guess;
     if (story.kind === "winner") out.book = top[0];
     if (story.kind === "talk") out.name = top[0];
     if (story.kind === "plate") {
@@ -88,18 +96,23 @@ function verdict(story, list, mine) {
     return out;
 }
 
-export function resolve(deck, { results, answers, stats }) {
+export function resolve(deck, { results, answers, stats, people = [] }, books = []) {
     const votes = tally(results);
+    const pools = { talk: people, plate: books.flatMap((book) => book.dishes || []), winner: books.map((book) => book.title) };
     const stories = deck.map((story) => {
         const out = { ...story };
         for (const field of ["setup", "big", "title", "text"]) if (out[field]) out[field] = fillIn(out[field], stats);
         if (out.hours) out.hours = stats.hours;
         if (out.totals) out.totals = out.totals.map(([label, value]) => [label, fillIn(value, stats)]);
         if (out.marks) out.stamps = Object.fromEntries(out.marks.flatMap(([poll, label]) => leaders(votes[poll]).map((title) => [title, label])));
+        if (out.guess && !out.poll) {
+            out.guess = { ask: fillIn(out.guess.ask, stats), right: [fillIn(out.guess.right, stats)], options: out.guess.options.map((one) => fillIn(one, stats)) };
+            out.tease = false;
+        }
         if (!out.poll) return out;
         if (!votes[out.poll]) return null;
         if (out.list) return { ...out, names: votes[out.poll] };
-        return verdict(out, votes[out.poll], answers[out.poll]);
+        return verdict(out, votes[out.poll], answers[out.poll], pools[out.kind] || []);
     }).filter(Boolean);
     return stories.filter((story, n) => story.kind !== "chapter" || (stories[n + 1] && stories[n + 1].kind !== "chapter"));
 }
