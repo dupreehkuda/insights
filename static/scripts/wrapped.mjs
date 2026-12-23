@@ -73,15 +73,16 @@ function art(cls, markup) {
     return box;
 }
 
-function scene(page, kind, data) {
+function scene(page, kind, data, whole = false) {
     if (!stage) return null;
+    const story = deck[pages.indexOf(page)];
     const look = getComputedStyle(page);
     const pick = (name) => look.getPropertyValue(name).trim();
     const tone = Object.fromEntries(["field", "type", "accent", "hue", "ink", "paper", "sun", "sea", "jam", "rose"].map((name) => [name, pick(`--${name}`)]));
     tone.set = ["sun", "paper", "sea", "jam", "rose", "ink"].map((name) => tone[name]).filter((color) => color !== tone.field);
-    const set = stage.build(kind, data, tone, parseFloat(page.style.getPropertyValue("--beat")));
+    const set = stage.build(kind, data, tone, parseFloat(page.style.getPropertyValue("--beat")), story ? lasts(story) : 12);
     set.page = page;
-    set.box = el("div", "scene");
+    set.box = whole ? page : el("div", "scene");
     sets.set(page, set);
     return set.box;
 }
@@ -237,6 +238,7 @@ const kinds = {
         page.append(el("p", "note", story.text), scene(page, "shelf", content) || shelf());
     },
     chapter(page, story) {
+        scene(page, "swarm", { kind: { sun: "slips", sea: "bubbles", jam: "forks", rose: "hearts" }[story.hue] || "embers" }, true);
         page.append(el("p", "part rise", story.part));
         wall(page, story.title, .6, "h1");
     },
@@ -705,7 +707,7 @@ function activate(n) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
         root.style.setProperty("--time", `${lasts(story)}s`);
         pages[n].classList.add("live");
-        stage?.show(sets.get(pages[n]));
+        stage?.show(sets.get(pages[n]), pages[n]);
         for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(story));
         pages[n].querySelector("video")?.play().catch(() => {});
         if (old) setTimeout(() => { if (pages[at] !== old) old.classList.remove("live"); }, 1000);
@@ -761,6 +763,7 @@ function begin(box, loud) {
     sound = content.music ? player(loud) : null;
     muted = !loud;
     started = true;
+    stage?.wake();
     toggle.addEventListener("click", () => {
         muted = !muted;
         sound?.mute(muted);
@@ -783,6 +786,8 @@ function invite() {
     box.appendChild(el("button", "again", content.music ? "Смотреть со звуком" : "Смотреть")).addEventListener("click", () => begin(box, !!content.music));
     if (content.music) box.appendChild(el("button", "quiet", "Смотреть без звука")).addEventListener("click", () => begin(box, false));
     if (content.credit) box.append(el("p", "credit", content.credit));
+    scene(box, "swarm", { kind: "books", books: content.books }, true);
+    stage?.show(sets.get(box), box);
 }
 
 function pause(on) {

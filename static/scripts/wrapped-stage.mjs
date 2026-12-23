@@ -125,6 +125,50 @@ function chunk(w, h, d, color, rough = .45) {
     return cast(new T.Mesh(form, solid(color, rough)));
 }
 
+function cutlery() {
+    const fork = new T.Shape();
+    const knife = new T.Shape();
+    fork.moveTo(-.05, -1.25);
+    fork.lineTo(.05, -1.25);
+    fork.lineTo(.045, .2);
+    fork.quadraticCurveTo(.17, .32, .17, .55);
+    for (const x of [.17, .085, 0, -.085]) {
+        fork.lineTo(x, 1.25);
+        fork.lineTo(x - .05, 1.25);
+        fork.lineTo(x - .05, .62);
+        if (x > -.08) fork.lineTo(x - .085, .62);
+    }
+    fork.lineTo(-.17, .55);
+    fork.quadraticCurveTo(-.17, .32, -.045, .2);
+    knife.moveTo(-.055, -1.25);
+    knife.lineTo(.055, -1.25);
+    knife.lineTo(.06, .1);
+    knife.lineTo(.1, .2);
+    knife.quadraticCurveTo(.2, .9, .02, 1.3);
+    knife.lineTo(-.06, 1.3);
+    knife.lineTo(-.06, .1);
+    return [fork, knife];
+}
+
+function bubble(w, h, right) {
+    const r = h * .22;
+    const shape = new T.Shape();
+    const tail = (right ? 1 : -1) * (w / 2 - r - Math.min(.32, w * .2));
+    shape.moveTo(-w / 2 + r, -h / 2);
+    shape.lineTo(tail - h * .2, -h / 2);
+    shape.lineTo(tail + (right ? 1 : -1) * h * .24, -h / 2 - h * .36);
+    shape.lineTo(tail + h * .2, -h / 2);
+    shape.lineTo(w / 2 - r, -h / 2);
+    shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+    shape.lineTo(w / 2, h / 2 - r);
+    shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+    shape.lineTo(-w / 2 + r, h / 2);
+    shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
+    shape.lineTo(-w / 2, -h / 2 + r);
+    shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+    return shape;
+}
+
 function decal(w, h, map) {
     return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map, transparent: true, roughness: .9, depthWrite: false }));
 }
@@ -255,9 +299,10 @@ const sets = {
                 list.forEach((item, n) => {
                     const k = (t - n * .11) / 1.3;
                     const { x: px, y, lean } = item.userData;
+                    const hop = Math.max(0, Math.sin(t * 1.7 - n * .55)) ** 8 * clamp(k - 1);
                     item.visible = k > 0;
-                    item.position.set(px, y + (1 - land(k)) * 3, 0);
-                    item.rotation.set(0, lean, (1 - out(k * 1.4)) * .3 * (n % 2 ? 1 : -1));
+                    item.position.set(px, y + (1 - land(k)) * 3 + hop * .26, 0);
+                    item.rotation.set(hop * -.07, lean, (1 - out(k * 1.4)) * .3 * (n % 2 ? 1 : -1) + Math.sin(t * .9 + n) * .008);
                 });
             },
         };
@@ -282,8 +327,8 @@ const sets = {
                     const k = (t - n * .24) / 1.1;
                     const { x, y, turn } = item.userData;
                     item.visible = k > 0;
-                    item.position.set(x, y + (1 - land(k)) * 3.4, 0);
-                    item.rotation.y = turn + (1 - out(k)) * .5;
+                    item.position.set(x + Math.sin(t * .8 + n * .9) * .05 * n / list.length, y + (1 - land(k)) * 3.4, 0);
+                    item.rotation.y = turn + (1 - out(k)) * .5 + Math.sin(t * .6 + n * 1.3) * .06;
                 });
             },
         };
@@ -398,8 +443,9 @@ const sets = {
                 const k = t / 1.5;
                 const tip = fall ? land((t - 1) / 1.3) : 0;
                 rig.visible = t > 0;
-                rig.position.set(tip * .12, (1 - land(k)) * 2.2 - tip * .22, .55 + Math.sin(t * .9) * .04);
-                rig.rotation.set(Math.sin(t * .7) * .03, .52 - out(k) * .2 + (1 - out(k)) * -2.4 + Math.sin(t * .55) * .1, tip * -.23);
+                const flip = fall ? 0 : sway((t - 4.6) / 1.5) * Math.PI * 2;
+                rig.position.set(tip * .12, (1 - land(k)) * 2.2 - tip * .22 + Math.sin(t * 1.1) * .07, .55 + Math.sin(t * .9) * .06);
+                rig.rotation.set(Math.sin(t * .7) * .05, .52 - out(k) * .2 + (1 - out(k)) * -2.4 + Math.sin(t * .55) * .2 + flip, tip * -.23 + Math.sin(t * .8) * .02);
                 for (const run of extra) run(t);
             },
         };
@@ -438,7 +484,7 @@ const sets = {
                         const k = (t - from) / .9;
                         mesh.visible = k > 0;
                         if (y == null) mesh.material.opacity = clamp(k * 1.6);
-                        else mesh.position.y = y + (1 - land(k)) * 2.2;
+                        else mesh.position.y = y + (1 - land(k)) * 2.2 + Math.max(0, Math.sin(t * 2.2 - from * 3)) ** 10 * .16 * clamp(k - 1);
                     }
                 },
             };
@@ -465,8 +511,8 @@ const sets = {
                         const k = (t - n * .07) / 1;
                         const f = sway((t - 2.4) / 1.1);
                         mesh.visible = k > 0;
-                        mesh.position.set(x, .01 + (1 - land(k)) * 2.4 + (won ? Math.sin(f * Math.PI) * .9 + f * .12 : 0), z);
-                        mesh.rotation.y = turn + (1 - out(k)) * 2 + (won ? f * Math.PI * 2 : 0);
+                        mesh.position.set(x, .01 + (1 - land(k)) * 2.4 + (won ? Math.sin(f * Math.PI) * .9 + f * (.3 + Math.sin(t * 2) * .08) : 0), z);
+                        mesh.rotation.set(0, turn + (1 - out(k)) * 2 + (won ? f * Math.PI * 2 + Math.max(t - 3.5, 0) * .7 : 0), Math.sin(t * 1.5 + n * .9) * .07 * clamp(k - 1));
                         mesh.material.color.set(tone.paper).lerp(new T.Color(won ? pop : tone.paper).multiply(won ? white : dim), f);
                     });
                 },
@@ -491,8 +537,8 @@ const sets = {
                     const k = (t - n * .1) / 1.1;
                     const f = won ? sway((t - 2.4 - order * .14) / .9) : clamp((t - 2.4) / .9);
                     mesh.visible = k > 0;
-                    mesh.position.set(x, .03 + (1 - land(k)) * 2.6 + (won ? Math.sin(f * Math.PI) * .55 + f * .06 : 0), z);
-                    mesh.rotation.set(won ? f * Math.PI : 0, yaw + (1 - out(k)) * 1.4, 0);
+                    mesh.position.set(x, .03 + (1 - land(k)) * 2.6 + (won ? Math.sin(f * Math.PI) * .55 + f * (.08 + Math.sin(t * 1.6 + n) * .03) : 0) + (Math.sin(t * 1.2 + n * 1.7) + 1) * .012, z);
+                    mesh.rotation.set(won ? f * Math.PI : 0, yaw + (1 - out(k)) * 1.4, Math.sin(t * 1.3 + n * 1.7) * .03 * clamp(k - 1));
                     if (!won) mesh.material[2].color.copy(white).lerp(dim, f);
                 });
             },
@@ -546,7 +592,7 @@ const sets = {
                     const f = (t - from) / .9;
                     mesh.visible = f > 0;
                     if (y == null) mesh.material.opacity = clamp(f * 1.6);
-                    else mesh.position.y = y + (1 - land(f)) * 2.4;
+                    else mesh.position.y = y + (1 - land(f)) * 2.4 + Math.max(0, Math.sin(t * 2.4 - from * 2.2)) ** 10 * .2 * clamp(f - 1);
                 }
             },
         };
@@ -573,8 +619,9 @@ const sets = {
                     const k = (t - n / total * 2.6) / 1.2;
                     const reach = Math.sqrt((n + .5) / total) * 1.9;
                     const turn = n * 2.39996;
-                    spot.position.set(Math.cos(turn) * reach, .012 + n / total * .1 + (1 - out(k)) * (3 + rand(n) * 2), Math.sin(turn) * reach * .78);
-                    spot.rotation.set((1 - out(k)) * (rand(n + 1) * 6 - 3), rand(n + 2) * 6.28 + (1 - out(k)) * 3, (1 - out(k)) * (rand(n + 3) * 4 - 2));
+                    const puff = Math.max(0, Math.sin(t * 1.9 - reach * 2.8)) ** 8 * clamp(k - 1);
+                    spot.position.set(Math.cos(turn) * reach, .012 + n / total * .1 + (1 - out(k)) * (3 + rand(n) * 2) + puff * .22, Math.sin(turn) * reach * .78);
+                    spot.rotation.set((1 - out(k)) * (rand(n + 1) * 6 - 3) + puff * (rand(n + 4) - .5), rand(n + 2) * 6.28 + (1 - out(k)) * 3, (1 - out(k)) * (rand(n + 3) * 4 - 2) + puff * (rand(n + 5) - .5));
                     spot.scale.setScalar(k > 0 ? 1 : 0);
                     spot.updateMatrix();
                     mesh.setMatrixAt(n, spot.matrix);
@@ -604,12 +651,23 @@ const sets = {
         const [px, pz] = at(hours.indexOf(top), 1.42);
         peak.position.set(px + .1, 2.72, pz);
         peak.scale.set(.62, .48, 1);
-        scene.add(face, peak, ...marks);
+        const hand = chunk(.07, .07, 1, tone.accent);
+        const hub = cast(new T.Mesh(new T.CylinderGeometry(.1, .1, .12, 24), solid(tone.accent, .4)));
+        const arm = new T.Group();
+        hand.position.set(0, .08, -.5);
+        hub.position.y = .06;
+        arm.add(hand, hub);
+        scene.add(face, peak, arm, ...marks);
         return {
             scene, frame: [3.9, 3.9], at: [0, .62, 0], view: [.16, .72, 1],
             update(t) {
+                const sweep = Math.max(t - 1.2, 0) * .9;
+                arm.visible = t > 1.2;
+                arm.rotation.y = -sweep;
+                arm.scale.setScalar(out((t - 1.2) / .8) || .001);
                 list.forEach((bar, hour) => {
-                    const tall = Math.max(bar.userData * out((t - hour * .06) / 1.2), .001);
+                    const near = Math.max(0, Math.cos(sweep - hour / 12 * Math.PI)) ** 30;
+                    const tall = Math.max(bar.userData * out((t - hour * .06) / 1.2) * (1 + Math.sin(t * 2.4 + hour * .7) * .03) + near * .22 * clamp(t - 1.4), .001);
                     bar.scale.y = tall;
                     bar.position.y = tall / 2;
                 });
@@ -643,12 +701,12 @@ const sets = {
         })), 0, .008, -3.12);
         scene.add(mesh, head);
         return {
-            scene, frame: [4.1, 4.4], at: [0, .1, -.1], view: [.16, .8, 1],
+            scene, frame: [4.1, 4.4], at: [0, .1, -.1], view: [.16, .8, 1], lens: 2,
             update(t) {
                 cells.forEach(({ x, z, tall, kind, day }, n) => {
                     const k = out((t - day * .004) / .8);
                     const lift = kind ? out((t - (kind === 2 ? 1.3 : 2.1) - (kind === 2 ? meets.indexOf(day) * .09 : (day - gap[0]) * .012)) / .9) : 1;
-                    const high = Math.max(k * (.035 + (tall - .035) * lift), .0001);
+                    const high = Math.max(k * (.035 + (tall - .035) * lift) + Math.max(0, Math.sin(t * 1.6 - day * .03)) ** 14 * .14 * clamp(t - 2.4), .0001);
                     spot.position.set(x, high / 2, z);
                     spot.scale.set(1, high, 1);
                     spot.updateMatrix();
@@ -702,6 +760,7 @@ const sets = {
                     wax.visible = t > 0;
                     wax.scale.y = out((t - n * .04) / .8) || .001;
                     flame.visible = k > 0;
+                    flame.rotation.z = Math.sin(t * 2.3 + n * 1.9) * .16 + Math.sin(t * 5.1 + n) * .06;
                     flame.scale.set(k, k * flick, k);
                     glow.scale.setScalar(k * (.95 + flick * .45));
                     glow.material.opacity = k * .85;
@@ -730,27 +789,7 @@ const sets = {
         })), 0, .064, 0);
         const steel = new T.MeshStandardMaterial({ color: "#dcdcdc", metalness: 1, roughness: .2 });
         const bevel = { depth: .03, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 3, curveSegments: 16 };
-        const fork = new T.Shape();
-        const knife = new T.Shape();
-        fork.moveTo(-.05, -1.25);
-        fork.lineTo(.05, -1.25);
-        fork.lineTo(.045, .2);
-        fork.quadraticCurveTo(.17, .32, .17, .55);
-        for (const x of [.17, .085, 0, -.085]) {
-            fork.lineTo(x, 1.25);
-            fork.lineTo(x - .05, 1.25);
-            fork.lineTo(x - .05, .62);
-            if (x > -.08) fork.lineTo(x - .085, .62);
-        }
-        fork.lineTo(-.17, .55);
-        fork.quadraticCurveTo(-.17, .32, -.045, .2);
-        knife.moveTo(-.055, -1.25);
-        knife.lineTo(.055, -1.25);
-        knife.lineTo(.06, .1);
-        knife.lineTo(.1, .2);
-        knife.quadraticCurveTo(.2, .9, .02, 1.3);
-        knife.lineTo(-.06, 1.3);
-        knife.lineTo(-.06, .1);
+        const [fork, knife] = cutlery();
         const tools = [[fork, -1.8], [knife, 1.8]].map(([shape, x]) => {
             const mesh = cast(new T.Mesh(new T.ExtrudeGeometry(shape, bevel), steel));
             mesh.rotation.x = -Math.PI / 2;
@@ -765,14 +804,14 @@ const sets = {
             update(t) {
                 const k = t / 1.6;
                 rig.visible = t > 0;
-                rig.position.y = (1 - land(k)) * 1.8;
-                rig.rotation.y = (1 - out(k)) * -2.6;
+                rig.position.y = (1 - land(k)) * 1.8 + (Math.sin(t * 1.2) + 1) * .03;
+                rig.rotation.set(Math.sin(t * .9) * .04 * clamp(k - 1), (1 - out(k)) * -2.6, Math.cos(t * .9) * .04 * clamp(k - 1));
                 rig.scale.setScalar(.6 + out(k) * .4);
                 tools.forEach((mesh, n) => {
                     const f = out((t - .6 - n * .15) / 1.1);
                     mesh.visible = t > .6 + n * .15;
-                    mesh.position.set(mesh.userData * (1 + (1 - f) * .9), .02, 0);
-                    mesh.rotation.z = (1 - f) * (n ? -.7 : .7);
+                    mesh.position.set(mesh.userData * (1 + (1 - f) * .9), .02 + (Math.sin(t * 1.4 + n * 2) + 1) * .025, 0);
+                    mesh.rotation.z = (1 - f) * (n ? -.7 : .7) + Math.sin(t * 1.1 + n) * .03;
                 });
             },
         };
@@ -789,23 +828,8 @@ sets.talk = ({ words: said }, tone) => {
         const color = right ? tone.type : tone.accent;
         const w = Math.min(.7 + probe.measureText(word).width / 100 * .36, 3.3);
         const h = step * .7;
-        const r = h * .22;
-        const shape = new T.Shape();
         const rig = new T.Group();
-        const tail = (right ? 1 : -1) * (w / 2 - r - .32);
-        shape.moveTo(-w / 2 + r, -h / 2);
-        shape.lineTo(tail - .14, -h / 2);
-        shape.lineTo(tail + (right ? .16 : -.16), -h / 2 - .24);
-        shape.lineTo(tail + .14, -h / 2);
-        shape.lineTo(w / 2 - r, -h / 2);
-        shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-        shape.lineTo(w / 2, h / 2 - r);
-        shape.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-        shape.lineTo(-w / 2 + r, h / 2);
-        shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-        shape.lineTo(-w / 2, -h / 2 + r);
-        shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-        const body = cast(new T.Mesh(new T.ExtrudeGeometry(shape, { depth: .1, bevelEnabled: true, bevelThickness: .035, bevelSize: .035, bevelSegments: 4, curveSegments: 10 }), new T.MeshPhysicalMaterial({ color, roughness: .4, clearcoat: .6, clearcoatRoughness: .3 })));
+        const body = cast(new T.Mesh(new T.ExtrudeGeometry(bubble(w, h, right), { depth: .1, bevelEnabled: true, bevelThickness: .035, bevelSize: .035, bevelSegments: 4, curveSegments: 10 }), new T.MeshPhysicalMaterial({ color, roughness: .4, clearcoat: .6, clearcoatRoughness: .3 })));
         const text = decal(w - .3, h * .74, paint(Math.round((w - .3) * 240), Math.round(h * .74 * 240), (g, cw, ch) => {
             g.fillStyle = dark(color) ? tone.paper : tone.ink;
             write(g, word, { font: plain, size: ch * .56, room: cw, tall: ch * .9, x: cw / 2, align: "center", middle: true });
@@ -822,8 +846,9 @@ sets.talk = ({ words: said }, tone) => {
             list.forEach((rig, n) => {
                 const { x, y, turn } = rig.userData;
                 const k = land((t - n * .3) / .9);
+                const say = Math.max(0, 1 - Math.abs(((t * .85) % (said.length + 1.5)) - n) * 1.5) * clamp(t - said.length * .3 - .6);
                 rig.visible = t > n * .3;
-                rig.scale.setScalar(Math.max(k, .001));
+                rig.scale.setScalar(Math.max(k * (1 + Math.sin(say * Math.PI) * .1), .001));
                 rig.position.set(x, y + Math.sin(t * 1.1 + n * 1.7) * .035, .32 + (n % 3) * .12);
                 rig.rotation.set(0, turn + Math.sin(t * .7 + n) * .08, (rand(n + 4) - .5) * .08);
             });
@@ -959,6 +984,208 @@ sets.receipt = ({ books, time }, tone) => {
     };
 };
 
+sets.swarm = ({ kind, books }, tone) => {
+    const ember = kind === "embers";
+    const scene = base(tone, { wall: true, reach: 8, shade: .2 });
+    const soft = (mix) => new T.Color(tone.field).lerp(new T.Color(dark(tone.field) ? tone.paper : tone.ink), mix);
+    const tints = [soft(.1), soft(.17), soft(.06), new T.Color(tone.field === tone.paper ? tone.accent : tone.paper), soft(.13), soft(.22)];
+    const puff = { depth: .1, bevelEnabled: true, bevelThickness: .07, bevelSize: .06, bevelSegments: 4, curveSegments: 12 };
+    const heart = new T.Shape();
+    const slip = new T.BoxGeometry(1.1, .012, .36, 8, 1, 1);
+    const spot = new T.Object3D();
+    const falls = kind === "slips" || kind === "forks";
+    heart.moveTo(0, -.42);
+    heart.bezierCurveTo(-.74, .05, -.5, .64, 0, .28);
+    heart.bezierCurveTo(.5, .64, .74, .05, 0, -.42);
+    for (let n = 0; n < slip.attributes.position.count; n++) slip.attributes.position.setY(n, slip.attributes.position.getY(n) + .1 * (slip.attributes.position.getX(n) / .55) ** 2);
+    slip.computeVertexNormals();
+    const forms = {
+        slips: [slip],
+        bubbles: [false, true].map((right) => new T.ExtrudeGeometry(bubble(1, .62, right), { ...puff, depth: .06, bevelThickness: .04, bevelSize: .04 })),
+        forks: cutlery().map((shape) => new T.ExtrudeGeometry(shape, { ...puff, depth: .03, bevelThickness: .014, bevelSize: .014 }).scale(.62, .62, .62)),
+        hearts: [new T.ExtrudeGeometry(heart, puff)],
+        embers: [new T.SphereGeometry(.05, 10, 8)],
+    }[kind];
+    const count = books ? books.length : ember ? 70 : 26;
+    const skin = ember ? new T.MeshBasicMaterial({ color: new T.Color(2.6, 1.5, .5) }) : new T.MeshPhysicalMaterial({ color: "#fff", roughness: .45, clearcoat: .5, clearcoatRoughness: .3, side: T.DoubleSide });
+    const packs = (forms || []).map((form, part) => {
+        const mesh = new T.InstancedMesh(form, skin, Math.ceil(count / forms.length));
+        mesh.castShadow = mesh.receiveShadow = !ember;
+        mesh.frustumCulled = false;
+        for (let n = 0; n < mesh.count; n++) mesh.setColorAt(n, ember ? new T.Color("#fff") : tints[(n * 2 + part) % tints.length]);
+        scene.add(mesh);
+        return mesh;
+    });
+    const tomes = (books || []).map((one, n) => {
+        const color = tone.set[n % tone.set.length];
+        const item = book({ w: .22 + one.thick * .1, h: 1.25 * one.tall / 100 + .3, d: 1, color, spine: spineMap(one.title, color, dark(color) ? tone.paper : tone.ink, 1.25 * one.tall / 100 + .3, .22 + one.thick * .1, true) });
+        scene.add(item);
+        return item;
+    });
+    const place = (n, t, ratio) => {
+        const span = 14;
+        const pace = (ember ? .5 : .22) + rand(n) * (ember ? .9 : .26);
+        const come = out((t - rand(n + 6) * .8) / 1.2);
+        spot.position.set((rand(n + 2) - .5) * Math.max(6.6, 13.8 * ratio) + Math.sin(t * .5 + n * 1.3) * (ember ? .35 : .22), ((rand(n + 1) * span + (falls ? -1 : 1) * t * pace) % span + span) % span - span / 2, .5 + rand(n + 3) * 3.3);
+        spot.rotation.set(t * (.25 + rand(n + 4) * .45) + n, t * (.2 + rand(n + 5) * .4) + n * 2, n * 1.3 + Math.sin(t * .4 + n) * .5);
+        spot.scale.setScalar(Math.max(come * (ember ? .4 + rand(n + 7) * 1.3 + Math.sin(t * 6 + n) * .2 : .75 + rand(n + 7) * .6), .001));
+        spot.updateMatrix();
+    };
+    return {
+        scene, frame: [6.2, 13], at: [0, 0, 1.9], view: [.06, .02, 1], lens: 13,
+        update(t) {
+            packs.forEach((mesh, part) => {
+                for (let n = 0; n < mesh.count; n++) {
+                    place(n * packs.length + part, t, this.ratio);
+                    mesh.setMatrixAt(n, spot.matrix);
+                }
+                mesh.instanceMatrix.needsUpdate = true;
+            });
+            tomes.forEach((item, n) => {
+                place(n, t, this.ratio);
+                item.position.copy(spot.position);
+                item.rotation.copy(spot.rotation);
+                item.scale.copy(spot.scale);
+            });
+        },
+    };
+};
+
+function motes(set, tone) {
+    const count = 46;
+    const wall = set.scene.userData.wall;
+    const [wide, high] = set.frame;
+    const spots = new Float32Array(count * 3);
+    const shape = new T.BufferGeometry();
+    const dot = paint(64, 64, (g) => {
+        const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        fade.addColorStop(0, "rgba(255, 255, 255, 1)");
+        fade.addColorStop(.4, "rgba(255, 255, 255, .5)");
+        fade.addColorStop(1, "rgba(255, 255, 255, 0)");
+        g.fillStyle = fade;
+        g.fillRect(0, 0, 64, 64);
+    });
+    const light = tone.field === tone.paper;
+    const points = new T.Points(shape, new T.PointsMaterial({ map: dot, color: light ? tone.hue === tone.paper ? tone.sun : tone.hue : tone.paper, size: wide * .028, transparent: true, opacity: light ? .5 : .34, depthWrite: false }));
+    shape.setAttribute("position", new T.BufferAttribute(spots, 3));
+    points.frustumCulled = false;
+    return {
+        points,
+        update(t) {
+            for (let n = 0; n < count; n++) {
+                const rise = ((rand(n) + t * (.012 + rand(n + 1) * .02)) % 1 + 1) % 1;
+                const x = (rand(n + 2) - .5) * wide * 1.5 + Math.sin(t * .4 + n) * .2;
+                const deep = (rand(n + 3) - .35) * (wall ? 3.4 : high * 1.3);
+                const tall = (rise - (wall ? .5 : .12)) * high * (wall ? 1.5 : 1.1);
+                spots.set([set.at[0] + x, set.at[1] + tall, set.at[2] + (wall ? Math.max(deep, .15) : deep)], n * 3);
+            }
+            shape.attributes.position.needsUpdate = true;
+        },
+    };
+}
+
+function film(renderer) {
+    if (!renderer.capabilities.isWebGL2 || !(renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"))) throw new Error("no float buffers");
+    const main = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, samples: 4, depthTexture: new T.DepthTexture(2, 2) });
+    const glow = [0, 1].map(() => new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType }));
+    const eye = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const quad = new T.Mesh(new T.PlaneGeometry(2, 2));
+    const vertexShader = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
+    const pass = (fragmentShader, uniforms) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+    const bright = pass(`
+        uniform sampler2D map;
+        uniform vec2 px;
+        varying vec2 vUv;
+        void main() {
+            vec3 sum = vec3(0.);
+            for (int n = 0; n < 4; n++) {
+                vec4 c = min(texture2D(map, vUv + px * vec2(n < 2 ? -1. : 1., mod(float(n), 2.) < 1. ? -1. : 1.)), vec4(24.));
+                sum += c.rgb * smoothstep(1.25, 2.6, max(c.r, max(c.g, c.b)));
+            }
+            gl_FragColor = vec4(sum * .25, 1.);
+        }`, { map: { value: main.texture }, px: { value: new T.Vector2() } });
+    const smear = pass(`
+        uniform sampler2D map;
+        uniform vec2 px;
+        varying vec2 vUv;
+        void main() {
+            vec3 sum = texture2D(map, vUv).rgb * .227;
+            sum += (texture2D(map, vUv + px * 1.385).rgb + texture2D(map, vUv - px * 1.385).rgb) * .316;
+            sum += (texture2D(map, vUv + px * 3.231).rgb + texture2D(map, vUv - px * 3.231).rgb) * .07;
+            gl_FragColor = vec4(sum, 1.);
+        }`, { map: { value: null }, px: { value: new T.Vector2() } });
+    const print = pass(`
+        uniform sampler2D map;
+        uniform sampler2D deep;
+        uniform sampler2D halo;
+        uniform vec2 px;
+        uniform float focus;
+        uniform float near;
+        uniform float far;
+        uniform float blur;
+        varying vec2 vUv;
+        #include <packing>
+        float ring(float depth) {
+            return clamp(abs(-perspectiveDepthToViewZ(depth, near, far) - focus) / focus * blur, 0., 1.);
+        }
+        void main() {
+            vec4 sum = texture2D(map, vUv);
+            float depth = texture2D(deep, vUv).x;
+            float own = ring(depth);
+            float count = 1.;
+            float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
+            for (int n = 1; n <= 20; n++) {
+                float part = sqrt(float(n) / 20.);
+                float turn = float(n) * 2.39996 + spin;
+                vec2 uv = vUv + vec2(cos(turn), sin(turn)) * part * px;
+                float other = texture2D(deep, uv).x;
+                float spread = ring(other);
+                float weight = smoothstep(part - .15, part + .15, other > depth ? min(own, spread) : spread);
+                sum += texture2D(map, uv) * weight;
+                count += weight;
+            }
+            sum /= count;
+            vec3 shine = texture2D(halo, vUv).rgb * .6;
+            vec3 lit = clamp(linearToOutputTexel(vec4(toneMapping(sum.rgb / max(sum.a, .0001) + shine), 1.)).rgb, 0., 1.);
+            vec3 air = clamp(linearToOutputTexel(vec4(toneMapping(shine), 1.)).rgb, 0., 1.);
+            float cover = clamp(sum.a, 0., 1.);
+            gl_FragColor = vec4(lit * cover + air * (1. - cover), cover + (1. - cover) * max(air.r, max(air.g, air.b)));
+        }`, { map: { value: main.texture }, deep: { value: main.depthTexture }, halo: { value: glow[0].texture }, px: { value: new T.Vector2() }, focus: { value: 1 }, near: { value: 1 }, far: { value: 2 }, blur: { value: 1 } });
+    const run = (material, target) => {
+        quad.material = material;
+        renderer.setRenderTarget(target);
+        renderer.render(quad, eye);
+    };
+    return {
+        size(wide, high) {
+            main.setSize(wide, high);
+            for (const one of glow) one.setSize(Math.ceil(wide / 4), Math.ceil(high / 4));
+            bright.uniforms.px.value.set(1 / wide, 1 / high);
+            print.uniforms.px.value.set(high * .0085 / wide, .0085);
+        },
+        shoot(scene, camera, focus, blur) {
+            renderer.setRenderTarget(main);
+            renderer.setClearColor(0, 0);
+            renderer.clear();
+            renderer.render(scene, camera);
+            run(bright, glow[0]);
+            for (const far of [1, 2.4]) {
+                smear.uniforms.map.value = glow[0].texture;
+                smear.uniforms.px.value.set(far / glow[0].width, 0);
+                run(smear, glow[1]);
+                smear.uniforms.map.value = glow[1].texture;
+                smear.uniforms.px.value.set(0, far / glow[0].height);
+                run(smear, glow[0]);
+            }
+            Object.assign(print.uniforms.focus, { value: focus });
+            print.uniforms.near.value = camera.near;
+            print.uniforms.far.value = camera.far;
+            print.uniforms.blur.value = blur;
+            run(print, null);
+        },
+    };
+}
+
 export async function studio() {
     const canvas = document.createElement("canvas");
     const still = document.createElement("canvas");
@@ -966,13 +1193,16 @@ export async function studio() {
     const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
     const camera = new T.PerspectiveCamera(FOV, 1, .1, 200);
     const env = new T.PMREMGenerator(renderer).fromScene(room(), .03).texture;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tilt = { x: 0, y: 0, tx: 0, ty: 0, rest: null };
+    const lens = film(renderer);
     let now = null;
+    let live = null;
     let last = 0;
     let sharp = 2;
     let slow = 0;
     await Promise.all([document.fonts.load('italic 600 20px "Literata"', "Клуб"), document.fonts.load('900 20px "Roboto Flex"', "Клуб")]);
     canvas.className = still.className = "stage";
-
     renderer.toneMapping = T.NeutralToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
@@ -983,31 +1213,48 @@ export async function studio() {
         const { page, box, frame, view, at, scene } = now;
         const wide = page.clientWidth;
         const high = page.clientHeight;
+        const whole = box === page;
         const scale = Math.min(box.offsetWidth / frame[0], box.offsetHeight / frame[1]);
         const far = high / (2 * Math.tan(FOV * Math.PI / 360) * scale);
+        const come = calm ? 1 : out((now.t - now.beat) / 1.9);
+        const reach = far * (1.3 - .24 * come - (calm ? 0 : .06 * clamp(now.t / now.time)));
         const aim = new T.Vector3(...at);
-        const dir = new T.Vector3(...view).normalize().applyAxisAngle(UP, Math.sin(now.t * .45) * .045);
+        const dir = new T.Vector3(...view).normalize();
+        const side = new T.Vector3().crossVectors(UP, dir).normalize();
+        dir.applyAxisAngle(side, -tilt.y * .09 - (1 - come) * .14).applyAxisAngle(UP, (calm ? 0 : Math.sin(now.t * .4) * .07) + tilt.x * .2 + (1 - come) * .55);
         camera.aspect = wide / high;
-        camera.position.copy(aim).addScaledVector(dir, far);
+        camera.near = reach * .3;
+        camera.far = reach * 3 + 30;
+        camera.position.copy(aim).addScaledVector(dir, reach);
         camera.lookAt(aim);
-        camera.setViewOffset(wide, high, wide / 2 - box.offsetLeft - box.offsetWidth / 2, high / 2 - box.offsetTop - box.offsetHeight / 2, wide, high);
+        camera.setViewOffset(wide, high, whole ? 0 : wide / 2 - box.offsetLeft - box.offsetWidth / 2, whole ? 0 : high / 2 - box.offsetTop - box.offsetHeight / 2, wide, high);
+        now.ratio = wide / high;
         now.update(now.t - now.beat);
-        renderer.render(scene, camera);
+        now.motes(now.t);
+        lens.shoot(scene, camera, reach, now.lens || 4.5);
     }
 
     function fit() {
         const { clientWidth: wide, clientHeight: high } = now.page;
         renderer.setPixelRatio(Math.min(devicePixelRatio, sharp, Math.sqrt(3.4e6 / (wide * high))));
         renderer.setSize(wide, high, false);
+        lens.size(canvas.width, canvas.height);
     }
 
     function tick(time) {
         const step = Math.min((time - last) / 1000, .05);
         last = time;
         requestAnimationFrame(tick);
-        if (!now || document.documentElement.classList.contains("paused")) return;
+        if (document.documentElement.classList.contains("paused")) return;
+        tilt.x += (tilt.tx - tilt.x) * .07;
+        tilt.y += (tilt.ty - tilt.y) * .07;
+        if (live && Math.abs(tilt.x - tilt.sx) + Math.abs(tilt.y - tilt.sy) > .004) {
+            live.style.setProperty("--tx", (tilt.sx = tilt.x).toFixed(3));
+            live.style.setProperty("--ty", (tilt.sy = tilt.y).toFixed(3));
+        }
+        if (!now) return;
         now.t += step;
-        slow = step > .03 ? slow + 1 : Math.max(slow - 1, 0);
+        slow = step > .045 ? slow + 1 : Math.max(slow - 1, 0);
         if (slow > 40 && sharp > 1) {
             sharp -= .5;
             slow = 0;
@@ -1018,16 +1265,38 @@ export async function studio() {
     requestAnimationFrame(tick);
 
     return {
-        build(kind, data, tone, beat) {
-            if (!sets[kind]) return null;
+        build(kind, data, tone, beat, time) {
             const set = sets[kind](data, tone);
+            const dust = motes(set, tone);
             set.scene.environment = env;
             set.scene.environmentIntensity = .6 * set.scene.userData.power;
+            set.scene.add(dust.points);
+            set.motes = dust.update;
             set.beat = beat;
+            set.time = time;
             renderer.compileAsync(set.scene, camera).catch(() => {});
             return set;
         },
-        show(set) {
+        wake() {
+            const turn = (e) => {
+                if (e.gamma == null) return;
+                tilt.rest ||= [e.gamma, e.beta];
+                tilt.rest[0] += (e.gamma - tilt.rest[0]) * .004;
+                tilt.rest[1] += (e.beta - tilt.rest[1]) * .004;
+                tilt.tx = Math.max(-1, Math.min(1, (e.gamma - tilt.rest[0]) / 16));
+                tilt.ty = Math.max(-1, Math.min(1, (e.beta - tilt.rest[1]) / 16));
+            };
+            const listen = () => addEventListener("deviceorientation", turn);
+            if (calm) return;
+            if (typeof window.DeviceOrientationEvent?.requestPermission === "function") window.DeviceOrientationEvent.requestPermission().then((got) => got === "granted" && listen(), () => {});
+            else listen();
+            addEventListener("pointermove", (e) => {
+                if (e.pointerType !== "mouse") return;
+                tilt.tx = e.clientX / innerWidth * 2 - 1;
+                tilt.ty = e.clientY / innerHeight * 2 - 1;
+            });
+        },
+        show(set, page) {
             if (now && now !== set && canvas.isConnected) {
                 still.width = canvas.width;
                 still.height = canvas.height;
@@ -1038,9 +1307,11 @@ export async function studio() {
                 still.remove();
             }
             now = set || null;
+            live = page || null;
+            tilt.sx = tilt.sy = 9;
             if (!set) return canvas.remove();
             if (still.parentElement === set.page) still.remove();
-            set.t = matchMedia("(prefers-reduced-motion: reduce)").matches ? 30 : 0;
+            set.t = calm ? 30 : 0;
             slow = 0;
             fit();
             set.page.prepend(canvas);
