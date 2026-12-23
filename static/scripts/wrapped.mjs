@@ -1,4 +1,5 @@
 import { el, load, plural, questions, resolve } from "./wrapped-core.mjs";
+import { engine } from "./wrapped-sound.mjs";
 
 const root = document.documentElement;
 const bars = document.getElementById("bars");
@@ -26,8 +27,6 @@ const dishes = content.books.flatMap((book) => book.dishes || []);
 const asks = questions(content, state.people);
 const media = (name) => content.base + name;
 const tones = ["sun", "paper", "sea", "jam", "rose"];
-const spots = [[4, 6, -5], [50, 0, 4], [20, 26, 3], [54, 38, -4], [6, 56, 5], [42, 76, -3]];
-const tilts = [[-14, -22, -7], [12, -8, 5], [-6, 8, -3], [16, 16, 8], [-10, 26, -5], [4, 34, 3]];
 const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 const timed = !!state.results;
 const who = { look: "b", hue: "rose", ask: { id: "me", title: "Кто вы?", people: state.people }, note: "Имя нужно, чтобы никто не ответил дважды: пунктиром отмечены те, кто уже ответил. Кто как ответил, не увидит никто — в итогах только общий счёт." };
@@ -41,6 +40,11 @@ const deck = timed ? dress(resolve(content.wrapped, state)) : survey;
 const queue = new Map();
 const notice = el("p", "notice");
 let sending = false;
+let started = !timed;
+let gliding = 0;
+let sliding = false;
+let muted = false;
+let sound = null;
 let wide = innerWidth;
 let at = -1;
 
@@ -220,44 +224,57 @@ const kinds = {
     },
     ticker(page, story) {
         const items = story.ticker || dishes;
-        const half = Math.ceil(items.length / 2);
-        const strips = el("div", "strips");
-        for (const part of [items.slice(0, half), items.slice(half)]) {
-            const strip = el("div", "strip");
-            const line = `${part.join(" ✦ ")} ✦ `;
-            strip.append(el("div", "", line + line));
-            strips.append(strip);
+        const share = Math.ceil(items.length / 3);
+        const tape = el("div", "tape");
+        for (let k = 0; k < 3; k++) {
+            const run = el("div", "run");
+            run.style.setProperty("--n", k);
+            const line = `${items.slice(k * share, (k + 1) * share).join(" ✦ ")} ✦ `;
+            run.append(el("div", "", line + line));
+            tape.append(run);
         }
-        num(page, story.big, .4);
-        page.append(el("p", "note", story.text), strips);
+        page.append(tape);
+        num(page, story.big, .3);
+        page.append(el("p", "note", story.text));
     },
     notes(page, story) {
-        const box = el("div", "tags");
-        let n = 0;
+        const grid = el("div", "cells");
         for (const [title, times] of story.notes) {
             for (let k = 0; k < times; k++) {
-                const tag = el("span", `tag${title === story.hit ? " hit" : ""}`, title);
-                tag.style.cssText = `--n: ${n}; --a: ${tilts[n % tilts.length][2] * .4}deg`;
-                box.append(tag);
-                n++;
+                const cell = el("span", `cell${title === story.hit ? " hit" : ""}`, title);
+                cell.style.setProperty("--n", grid.children.length);
+                grid.append(cell);
             }
         }
-        page.append(box);
+        page.append(grid);
         num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
     slips(page, story) {
-        const pile = el("div", "pile");
-        const stamp = el("b", "stamp", story.stamp);
-        for (let n = 0; n < story.count; n++) {
-            const slip = el("div", "slip");
-            slip.style.cssText = `--n: ${n}; --x: ${tilts[n % tilts.length][0]}px; --y: ${tilts[n % tilts.length][1]}px; --a: ${tilts[n % tilts.length][2]}deg`;
-            slip.append(el("small", "", `№ ${n + 1}`), el("span", "", story.slip));
-            pile.append(slip);
+        const slip = el("div", "slip rise");
+        slip.append(el("small", "", story.label), el("span", "", story.slip), el("b", "stamp", story.stamp));
+        slip.lastChild.style.setProperty("--after", story.pools ? "3.4s" : "1.3s");
+        page.append(slip);
+        if (story.pools) {
+            const line = el("div", "line");
+            const last = story.pools[story.pools.length - 1][0];
+            page.append(line);
+            const room = line.clientWidth - 28;
+            const spots = story.pools.map(([day]) => day / last * room);
+            for (let n = spots.length - 2; n >= 0; n--) spots[n] = Math.min(spots[n], spots[n + 1] - 32);
+            story.pools.forEach(([, times], n) => {
+                const col = el("i", `col${n === spots.length - 1 ? " won" : ""}`);
+                col.style.cssText = `left: ${spots[n]}px; --n: ${n}`;
+                for (let k = 0; k < times; k++) col.append(el("b"));
+                line.append(col);
+            });
+            for (const [day, label] of story.years) {
+                const tick = el("i", "tick");
+                tick.style.left = `${day / last * room}px`;
+                tick.append(el("span", "", label));
+                line.append(tick);
+            }
         }
-        stamp.style.setProperty("--after", `${story.count * .2 + .4}s`);
-        pile.append(stamp);
-        page.append(pile);
         if (story.big) num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
@@ -267,7 +284,8 @@ const kinds = {
         story.hours.forEach((value, hour) => {
             const bar = el("i", value === top ? "peak" : "");
             bar.style.cssText = `--v: ${value / top}; --n: ${hour}`;
-            if (value === top || (hour % 6 === 0 && story.hours[hour + 1] !== top)) bar.dataset.hour = hour;
+            if (hour % 6 === 0) bar.dataset.hour = hour;
+            if (value === top) bar.append(el("b", "", value));
             chart.append(bar);
         });
         page.append(chart);
@@ -312,7 +330,11 @@ const kinds = {
         const table = el("div", "table");
         const plate = el("div", "plate");
         plate.append(el("span", "", story.dish));
-        table.append(el("i", "fork"), plate, el("i", "knife"));
+        table.append(
+            art("fork", `<svg viewBox="0 0 24 160"><path d="M3 3v38M12 3v38M21 3v38" fill="none"/><path d="M3 40c0 13 6 15 6 25v87a3 3 0 0 0 6 0V65c0-10 6-12 6-25z"/></svg>`),
+            plate,
+            art("knife", `<svg viewBox="0 0 24 160"><path d="M8 3c9 12 12 44 9 73H8z"/><path d="M9 80h8l-1 72a3 3 0 0 1-6 0z"/></svg>`),
+        );
         page.append(table);
         wall(page, story.title, .12, "h1");
         page.append(el("p", "note", story.text));
@@ -348,7 +370,7 @@ const kinds = {
             const slab = el("i", "slab", votes > 1 ? `${name} ×${votes}` : name);
             if (n % 3 === 1) slab.dataset.tone = page.dataset.hue === "mono" ? "sun" : page.dataset.hue;
             if (n % 3 === 2) slab.dataset.tone = "ink";
-            slab.style.cssText = `--n: ${n}; --h: min(52px, ${56 / story.names.length}vh); --w: ${[86, 70, 94, 76, 90, 66][n % 6]}%; --x: ${[-4, 6, 0, -8, 5, 2][n % 6]}%`;
+            slab.style.cssText = `--n: ${n}; --h: min(52px, ${56 / story.names.length}vh); --x: ${[-3, 4, 0, -5, 3, 1][n % 6]}%`;
             pile.append(slab);
         });
         page.append(pile);
@@ -356,8 +378,8 @@ const kinds = {
     talk(page, story) {
         const chat = el("div", "chat");
         story.words.forEach((word, n) => {
-            const bubble = el("span", "bubble", word);
-            bubble.style.cssText = `--n: ${n}; --x: ${spots[n][0]}%; --y: ${spots[n][1]}%; --a: ${spots[n][2]}deg`;
+            const bubble = el("span", `bubble${n % 2 ? " right" : ""}`, word);
+            bubble.style.setProperty("--n", n);
             chat.append(bubble);
         });
         page.append(chat);
@@ -394,13 +416,13 @@ const kinds = {
         page.append(grid);
         wall(page, story.title, .2, "h1");
         again.style.setProperty("--d", "1s");
-        again.addEventListener("click", () => pages[0].parentElement.scrollIntoView({ behavior: smooth }));
+        again.addEventListener("click", () => glide(0));
         page.append(again);
     },
 };
 
 function beatOf(story) {
-    return story.beat ?? (story.setup ? 2.3 : .3);
+    return story.beat ?? (story.setup ? 3 : .3);
 }
 
 function prepare(n) {
@@ -457,7 +479,7 @@ async function send() {
         state.taken.push(answer);
         feed.classList.add("anon");
         refill((story) => story === who);
-        pages[deck.indexOf(who)].parentElement.scrollIntoView();
+        glide(pages[deck.indexOf(who)].parentElement.offsetTop);
         say("За этого участника уже ответили с другого устройства. Если это были не вы, напишите организатору.");
     }
     sending = false;
@@ -544,7 +566,7 @@ function form(page, given) {
     if (given === who) wall(page, given.ask.title, .12, "h1");
     if (story.text) page.append(el("p", "text", story.text));
     if (given.ask) (given.ask.hint ? field : options)(page.appendChild(el("div")), given);
-    if (story.action) page.appendChild(el("button", "again", story.action)).addEventListener("click", () => (story.to ? pages[deck.findIndex((one) => one.ask === story.to)].parentElement.scrollIntoView({ behavior: smooth }) : go(1, given)));
+    if (story.action) page.appendChild(el("button", "again", story.action)).addEventListener("click", () => (story.to ? glide(pages[deck.findIndex((one) => one.ask === story.to)].parentElement.offsetTop) : go(1, given)));
     if (given.note) page.append(el("p", "note", given.note));
     if (given.shelf) page.append(shelf());
 }
@@ -552,8 +574,8 @@ function form(page, given) {
 function count(node, to, delay) {
     const start = performance.now() + delay * 1000;
     const tick = (now) => {
-        const part = Math.min(Math.max((now - start) / 1400, 0), 1);
-        node.textContent = Math.round(to * (1 - (1 - part) ** 3));
+        const part = Math.min(Math.max((now - start) / 1900, 0), 1);
+        node.textContent = Math.round(to * (1 - (1 - part) ** 4));
         if (part < 1 && node.isConnected) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -577,11 +599,12 @@ function activate(n) {
     at = n;
     if (timed) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
-        root.style.setProperty("--time", `${story.time || (story.setup ? 7.8 : 6)}s`);
+        root.style.setProperty("--time", `${lasts(story)}s`);
         pages[n].classList.add("live");
+        sound?.cue(story.hue, story.setup ? beatOf(story) : 0, ["quote", "credits", "card"].includes(story.kind));
         for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(story));
         pages[n].querySelector("video")?.play().catch(() => {});
-        if (old) setTimeout(() => { if (pages[at] !== old) old.classList.remove("live"); }, 700);
+        if (old) setTimeout(() => { if (pages[at] !== old) old.classList.remove("live"); }, 1000);
     } else if (old?.contains(document.activeElement)) {
         document.activeElement.blur();
     }
@@ -589,12 +612,90 @@ function activate(n) {
     history.replaceState(null, "", `#${n}`);
 }
 
+function glide(top) {
+    const from = feed.scrollTop;
+    const begun = performance.now();
+    const run = ++gliding;
+    const tick = (now) => {
+        const part = Math.min((now - begun) / 950, 1);
+        if (run !== gliding) return;
+        feed.scrollTop = from + (top - from) * (part < .5 ? 4 * part ** 3 : 1 - (2 - 2 * part) ** 3 / 2);
+        if (part < 1) return requestAnimationFrame(tick);
+        halt();
+    };
+    if (smooth === "auto" || document.hidden) {
+        feed.scrollTop = top;
+        return locate();
+    }
+    sliding = true;
+    feed.style.scrollSnapType = "none";
+    requestAnimationFrame(tick);
+}
+
+function halt() {
+    gliding++;
+    sliding = false;
+    feed.style.scrollSnapType = "";
+    locate();
+}
+
 function go(step, from) {
-    const base = from ? deck.indexOf(from) : at;
-    pages[base + step]?.parentElement.scrollIntoView({ behavior: smooth, block: "start" });
+    const slot = pages[(from ? deck.indexOf(from) : at) + step]?.parentElement;
+    if (slot) glide(slot.offsetTop);
+}
+
+function player(loud) {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (content.music) {
+        const track = new Audio(media(content.music));
+        track.loop = true;
+        track.muted = !loud;
+        track.play().catch(() => {});
+        return { cue() {}, hold: (on) => (on ? track.pause() : track.play().catch(() => {})), mute: (on) => { track.muted = on; } };
+    }
+    if (!Context) return null;
+    const ctx = new Context();
+    const synth = engine(ctx);
+    synth.level(loud ? .7 : 0);
+    ctx.resume();
+    setInterval(synth.tick, 80);
+    return { cue: synth.cue, hold: (on) => (on ? ctx.suspend() : ctx.resume()), mute: (on) => synth.level(on ? 0 : .7) };
+}
+
+function begin(box, loud) {
+    const toggle = art("", `<button class="sound" type="button" aria-label="Звук" aria-pressed="${loud}"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.500 8.500a5 5 0 0 1 0 7"/><path class="no" d="M16 9l5 6M21 9l-5 6"/></svg></button>`).firstElementChild;
+    sound = player(loud);
+    muted = !loud;
+    started = true;
+    toggle.addEventListener("click", () => {
+        muted = !muted;
+        sound?.mute(muted);
+        toggle.setAttribute("aria-pressed", String(!muted));
+    });
+    box.classList.add("off");
+    setTimeout(() => box.remove(), 900);
+    document.body.append(toggle);
+    locate();
+}
+
+function invite() {
+    const box = el("section", "page look-b gate live");
+    const mins = Math.round(deck.reduce((sum, story) => sum + lasts(story), 0) / 60);
+    box.style.setProperty("--beat", ".2s");
+    document.body.append(box);
+    band(box, "итоги года");
+    wall(box, "Итоги года готовы", .34, "h1");
+    box.append(el("p", "text", `${deck.length} ${plural(deck.length, "обложка", "обложки", "обложек")}, около ${mins} ${plural(mins, "минуты", "минут", "минут")}. Со звуком лучше.`));
+    box.appendChild(el("button", "again", "Смотреть со звуком")).addEventListener("click", () => begin(box, true));
+    box.appendChild(el("button", "quiet", "Смотреть без звука")).addEventListener("click", () => begin(box, false));
+}
+
+function lasts(story) {
+    return story.time || (story.setup ? 9 : 6.5);
 }
 
 function pause(on) {
+    sound?.hold(on);
     root.classList.toggle("paused", on);
     const video = pages[at]?.querySelector("video");
     if (video && on) video.pause();
@@ -603,6 +704,7 @@ function pause(on) {
 
 function locate() {
     const middle = feed.scrollTop + feed.clientHeight / 2;
+    if (!started || sliding) return;
     activate(pages.findIndex(({ parentElement: slot }) => slot.offsetTop <= middle && middle < slot.offsetTop + slot.offsetHeight));
 }
 
@@ -625,11 +727,13 @@ if (!timed) deck.forEach((story, n) => form(pages[n], story));
 bars.addEventListener("animationend", () => go(1));
 feed.addEventListener("scroll", locate, { passive: true });
 feed.addEventListener("pointerdown", (e) => {
+    if (sliding) halt();
     if (timed && !e.target.closest("button, a")) pause(true);
 });
+feed.addEventListener("wheel", () => sliding && halt(), { passive: true });
 for (const type of ["pointerup", "pointercancel", "pointerleave"]) feed.addEventListener(type, () => pause(false));
 document.addEventListener("keydown", (e) => {
-    if (e.target.matches?.("input")) return;
+    if (e.target.matches?.("input") || !started) return;
     if (["ArrowDown", "ArrowRight", "PageDown"].includes(e.key)) {
         e.preventDefault();
         go(1);
@@ -660,4 +764,5 @@ addEventListener("resize", () => {
 });
 
 feed.scrollTop = pages[Math.min(Number(location.hash.slice(1)) || 0, pages.length - 1)].parentElement.offsetTop;
-locate();
+if (timed) invite();
+else locate();
