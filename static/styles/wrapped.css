@@ -285,13 +285,14 @@ body::after {
 .part { flex: none; align-self: start; margin: 3vh 0 0; padding: 5px 13px 7px; background: var(--type); color: var(--field); font: italic 600 clamp(16px, 4.2vw, 24px)/1.2 var(--text); }
 [data-kind="chapter"] .wall { margin-block: auto; }
 
-.tape { flex: none; margin: 3vh calc(var(--right) * -1) auto calc(var(--left) * -1); border-top: 3px solid; }
-.run { padding: 12px 0 14px; overflow: hidden; border-bottom: 3px solid; font: italic 600 clamp(19px, 5.2vw, 30px)/1 var(--text); white-space: nowrap; }
-.run:nth-child(2) { background: var(--accent); color: var(--on); }
-.run div { display: inline-block; animation: slide 64s linear infinite; }
-.run:nth-child(2) div { animation-direction: reverse; }
-.page.timed:not(.live) .run { opacity: 0; }
-.live .run { animation: rise 1.1s var(--snap) calc(var(--beat) + .2s + var(--n, 0) * .15s) both; }
+.reel { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 2vh calc(var(--right) * -1) 1vh calc(var(--left) * -1); overflow: hidden; border-top: 3px solid; }
+.row { display: flex; flex: 1; align-items: center; min-height: 0; overflow: hidden; border-bottom: 3px solid; font: 900 clamp(24px, 5vh, 58px)/1 var(--display); font-stretch: 42%; text-transform: uppercase; white-space: nowrap; }
+.row:nth-child(even) { font-stretch: 118%; }
+.row:nth-child(3n + 2) { background: var(--accent); color: var(--on); }
+.row div { flex: none; animation: slide calc(44s + var(--n) * 9s) linear infinite; }
+.row:nth-child(even) div { animation-direction: reverse; }
+.page.timed:not(.live) .row { opacity: 0; }
+.live .row { animation: rise 1.1s var(--snap) calc(var(--beat) + var(--n) * .12s) both; }
 @keyframes slide { to { transform: translateX(-50%); } }
 
 .cells { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 6px; align-content: center; min-height: 0; padding-block: 2vh; }
@@ -329,13 +330,46 @@ body::after {
 .live .col { animation: rise .9s var(--snap) calc(var(--beat) + .6s + var(--n) * .28s) both; }
 .live .tick { animation: rise .9s var(--snap) calc(var(--beat) + .4s) both; }
 
-.chart { display: flex; flex: 1; gap: 3px; align-items: flex-end; min-height: 0; margin: 6vh 0 32px; border-bottom: 3px solid; }
-.chart i { position: relative; flex: 1; height: max(3px, calc(var(--v) * 100%)); background: currentColor; transform-origin: 50% 100%; }
-.chart .peak { background: var(--accent); }
-.chart i::after { content: attr(data-hour); position: absolute; top: calc(100% + 11px); left: 0; color: var(--type); font: 800 14px/1 var(--display); font-stretch: 70%; }
-.chart b { position: absolute; bottom: calc(100% + 6px); left: 50%; color: var(--type); font: 900 20px/1 var(--display); font-stretch: 70%; translate: -50% 0; }
-.page.timed:not(.live) .chart i { transform: scaleY(0); }
-.live .chart i { animation: grow 1.1s var(--snap) calc(var(--beat) + var(--n) * 50ms) both; }
+.dial { position: relative; display: block; flex: 1; min-height: 0; margin-block: 2vh 1vh; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dial circle { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.dial line { stroke: currentColor; stroke-dasharray: 1; stroke-dashoffset: 1; stroke-width: 6.5; }
+.dial .peak { stroke: var(--accent); }
+.dial text { fill: currentColor; font: 800 12px var(--display); font-stretch: 70%; dominant-baseline: central; text-anchor: middle; }
+.dial .top { font-size: 15px; font-weight: 900; }
+.live .dial line { animation: draw 1.1s var(--snap) calc(var(--beat) + var(--n) * 60ms) forwards; }
+.page.timed:not(.live) .dial text { opacity: 0; }
+.live .dial text { animation: rise 1s var(--snap) calc(var(--beat) + 1.6s) both; }
+.dots { display: flex; flex: 1; flex-wrap: wrap; align-content: center; min-height: 0; margin-block: 2vh 0; }
+.dots i { width: var(--side); height: var(--side); border: calc(var(--side) * .14) solid transparent; border-radius: 34% 34% 34% 0; background: currentColor padding-box; }
+.page.timed:not(.live) .dots i { opacity: 0; }
+.live .dots i { animation: pop .7s var(--snap) calc(var(--beat) + var(--n) * 7ms) both; }
+.meter { display: flex; flex: none; gap: 2px; height: clamp(18px, 3.2vh, 32px); margin: 0 0 1.6vh; }
+.meter i { flex: 1; background: currentColor; opacity: .25; transform-origin: 50% 100%; }
+.meter .lit { background: var(--accent); opacity: 1; }
+.page.timed:not(.live) .meter i { transform: scaleY(0); }
+.live .meter i { animation: grow .9s var(--snap) calc(var(--beat) + .5s + var(--n) * 28ms) both; }
+.ring { position: relative; display: grid; flex: 1; place-items: center; min-height: 0; }
+.disc { position: relative; width: min(58%, 32vh); aspect-ratio: 1; overflow: hidden; border-radius: 50%; background: var(--duo); }
+.disc i { position: absolute; inset: 0; background: center / cover; filter: grayscale(1) contrast(1.25) brightness(1.06); mix-blend-mode: multiply; }
+.ring b { position: absolute; top: 50%; left: 50%; width: clamp(18px, 6vw, 34px); aspect-ratio: 1; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%) rotate(var(--turn)) translateY(calc(var(--reach) * -1)); }
+.page.timed:not(.live) :is(.disc, .ring b) { opacity: 0; }
+.live .disc { animation: pop 1.2s var(--snap) var(--beat) both; }
+.live .ring b { animation: seat .7s var(--snap) calc(var(--beat) + .5s + var(--n) * .16s) both; }
+@keyframes seat { from { opacity: 0; } }
+.year { display: grid; flex: 1; gap: 3px; align-content: center; min-height: 0; margin-block: 2vh 1vh; }
+.year div { display: grid; grid-template-columns: 1.5em repeat(31, 1fr); gap: 2px; align-items: center; }
+.year span { font: 800 13px/1 var(--display); font-stretch: 70%; }
+.year i { aspect-ratio: 1; background: color-mix(in srgb, currentColor 16%, transparent); }
+.year .met { background: currentColor; }
+.year .gap { background: var(--accent); }
+.year .none { visibility: hidden; }
+.page.timed:not(.live) .year div { opacity: 0; }
+.live .year div { animation: rise .9s var(--snap) calc(var(--beat) + var(--n) * .09s) both; }
+.bill { width: min(88%, 400px); margin: 0 auto; padding: 18px 18px 22px; border: 3px solid var(--ink); background: var(--paper); box-shadow: 8px 8px 0 var(--accent); color: var(--ink); }
+.roll .bill li { padding: 5px 0; border-bottom: 1px dashed rgba(20, 20, 20, .35); font: 600 clamp(15px, 4vw, 20px)/1.2 var(--text); text-align: left; text-transform: none; }
+.roll .bill .head { margin-top: 12px; padding: 0 0 5px; border-bottom: 3px solid; font: 900 clamp(17px, 4.6vw, 24px)/1 var(--display); font-stretch: 60%; text-transform: uppercase; }
+[data-kind="receipt"] .roll { -webkit-mask: none; mask: none; }
 
 .by { flex: none; align-self: start; max-width: 100%; margin: 18px 0 0; padding: 5px 12px 7px; background: var(--type); color: var(--field); font: 900 clamp(15px, 4vw, 22px)/1.05 var(--display); font-stretch: 64%; text-transform: uppercase; }
 .quote { display: flex; flex: 1; align-items: center; min-height: 0; margin: 2vh 0; }
@@ -350,6 +384,11 @@ body::after {
 .window.real::after { content: none; }
 .label { position: absolute; right: var(--right); bottom: var(--base); left: var(--left); z-index: 2; padding: 14px 16px 18px; background: var(--field); color: var(--type); }
 .label .by { width: fit-content; margin: 0; }
+.quote.echo { flex-direction: column; gap: 0; justify-content: center; }
+.ghost span { color: transparent; -webkit-text-stroke: 2px var(--type); }
+[data-kind="quote"][data-shape="3"] .quote { position: relative; flex: none; margin: auto 0; padding: clamp(20px, 6vw, 44px); background: var(--type); color: var(--field); }
+[data-kind="quote"][data-shape="3"] .quote::after { content: ""; position: absolute; top: 100%; left: clamp(20px, 6vw, 44px); width: 34px; height: 28px; background: var(--type); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.credit { flex: none; margin: 0; font: italic 400 12px/1.4 var(--text); opacity: .75; }
 .label .quote { display: block; margin: 12px 0 0; }
 .page.timed:not(.live) .label { opacity: 0; }
 .live .label { animation: rise 1.1s var(--snap) calc(var(--beat) + .5s) both; }
@@ -510,6 +549,9 @@ body::after {
 
 .gate { position: fixed; inset: 0; z-index: 7; justify-content: center; gap: clamp(14px, 2.4vh, 26px); }
 .gate .band { margin-bottom: auto; }
+.gate .credit { margin-top: auto; }
+.gate .quiet { margin-bottom: 0; }
+.gate > :last-child:not(.credit) { margin-bottom: auto; }
 .gate.off { animation: leave .9s var(--sway) forwards; }
 @keyframes leave { to { transform: translateY(-100%); } }
 .quiet { flex: none; align-self: start; margin-bottom: auto; padding: 6px 0; border: 0; background: none; color: inherit; font: italic 600 16px/1.2 var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
