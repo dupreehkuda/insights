@@ -35,6 +35,17 @@ export function questions(content, people) {
     ];
 }
 
+export function beatOf(story) {
+    return story.beat ?? (story.tease ? 4.5 : story.setup ? 1 : .3);
+}
+
+export function lasts(story) {
+    const said = [story.tease ? "" : story.setup, story.title, story.text, story.note, story.quote, story.by].join("").length;
+    const rows = (story.names || story.notes || []).length;
+    const extra = { card: 6, receipt: 5, credits: 3 }[story.kind] || 0;
+    return Math.max(story.time || 0, beatOf(story) + Math.max(9, 5 + said / 14 + rows * .3) + extra);
+}
+
 const fold = (text) => text.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export function tally(rows) {
