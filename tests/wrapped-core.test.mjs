@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fillIn, plural, resolve, tally } from "../static/scripts/wrapped-core.mjs";
+import { fillIn, lasts, plural, resolve, tally } from "../static/scripts/wrapped-core.mjs";
 
 const stats = { insights: 173, chars: 36905, hours: Array.from({ length: 24 }, (_, hour) => hour === 19 ? 77 : 1) };
 
@@ -56,4 +56,16 @@ test("names people without quotes and keeps an empty poll section out", () => {
     assert.equal(out[1].name, "Аня");
     assert.equal(out[1].text, "1 голос из 2. Столько же голосов: Петя.");
     assert.equal(out[1].note, "");
+});
+
+test("keeps a screen up for as long as its text takes to read", () => {
+    const short = lasts({ kind: "quote", quote: "Бабай", by: "Самый короткий инсайт года" });
+    const long = lasts({ kind: "quote", quote: "а".repeat(150), by: "«Машина времени»" });
+    const reveal = lasts({ kind: "winner", tease: true, setup: "Одну книгу вы назвали любимой чаще остальных", title: "Книга года", text: "4 голоса из 7." });
+    assert.equal(short, 9.3);
+    assert.ok(long > short + 6 && long < 20);
+    assert.equal(reveal, 13.5);
+    assert.equal(lasts({ kind: "quote", quote: "Бабай", by: "Самый короткий инсайт года", time: 6.5 }), short);
+    assert.equal(lasts({ kind: "card", time: 30 }), 30);
+    assert.equal(lasts({ kind: "card", setup: "Весь год на одной карточке", time: 12 }), 16);
 });

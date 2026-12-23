@@ -1,4 +1,4 @@
-import { el, load, plural, questions, resolve } from "./wrapped-core.mjs";
+import { beatOf, el, lasts, load, plural, questions, resolve } from "./wrapped-core.mjs";
 
 const root = document.documentElement;
 const bars = document.getElementById("bars");
@@ -8,9 +8,13 @@ const admin = new URLSearchParams(location.search).get("admin");
 const api = `/api/wrapped/${encodeURIComponent(key)}`;
 let respondent = localStorage.getItem("wrappedRespondent");
 if (!respondent) localStorage.setItem("wrappedRespondent", (respondent = crypto.randomUUID()));
+let studio = null;
 const [content, state] = await Promise.all([
     load(key),
-    fetch(`${api}?respondent=${respondent}${admin ? `&admin=${encodeURIComponent(admin)}` : ""}`).then((res) => (res.ok ? res.json() : null), () => null),
+    fetch(`${api}?respondent=${respondent}${admin ? `&admin=${encodeURIComponent(admin)}` : ""}`).then((res) => (res.ok ? res.json() : null), () => null).then((got) => {
+        if (got?.results) studio = import("./wrapped-stage.mjs").then((mod) => mod.studio()).catch(() => null);
+        return got;
+    }),
     new Promise((done) => (function check() { getComputedStyle(feed).position === "fixed" ? done() : setTimeout(check, 30); })()),
     (async () => {
         for (let tries = 0; tries < 30 && !(await document.fonts.load('900 100px "Roboto Flex"', "Глава 2026")).length; tries++) await new Promise((done) => setTimeout(done, 100));
@@ -36,6 +40,8 @@ const survey = [
     { look: "c", hue: "sun", done: true },
 ];
 const deck = timed ? dress(resolve(content.wrapped, state)) : survey;
+const stage = await studio;
+const sets = new Map();
 const queue = new Map();
 const notice = el("p", "notice");
 let sending = false;
@@ -65,6 +71,19 @@ function art(cls, markup) {
     const box = el("span", cls);
     box.innerHTML = markup;
     return box;
+}
+
+function scene(page, kind, data) {
+    if (!stage) return null;
+    const look = getComputedStyle(page);
+    const pick = (name) => look.getPropertyValue(name).trim();
+    const tone = Object.fromEntries(["field", "type", "accent", "hue", "ink", "paper", "sun", "sea", "jam", "rose"].map((name) => [name, pick(`--${name}`)]));
+    tone.set = ["sun", "paper", "sea", "jam", "rose", "ink"].map((name) => tone[name]).filter((color) => color !== tone.field);
+    const set = stage.build(kind, data, tone, parseFloat(page.style.getPropertyValue("--beat")));
+    set.page = page;
+    set.box = el("div", "scene");
+    sets.set(page, set);
+    return set.box;
 }
 
 function say(text) {
@@ -215,7 +234,7 @@ const kinds = {
     },
     shelf(page, story) {
         num(page, story.big, .2);
-        page.append(el("p", "note", story.text), shelf());
+        page.append(el("p", "note", story.text), scene(page, "shelf", content) || shelf());
     },
     chapter(page, story) {
         page.append(el("p", "part rise", story.part));
@@ -236,22 +255,23 @@ const kinds = {
         page.append(el("p", "note", story.text));
     },
     field(page, story) {
-        const box = el("div", "dots");
         const total = Math.min(Number(story.big), 600);
+        const box = scene(page, "field", { total }) || el("div", "dots");
         page.append(box);
         num(page, story.big, .18);
         page.append(el("p", "note", story.text));
+        if (sets.has(page)) return;
         box.style.setProperty("--side", `${Math.floor(Math.sqrt(box.clientWidth * box.clientHeight / total) * .95)}px`);
         for (let n = 0; n < total; n++) box.appendChild(el("i")).style.setProperty("--n", n);
     },
     receipt(page, story) {
-        const box = el("div", "roll");
+        const box = scene(page, "receipt", { books: content.books, time: lasts(story) }) || el("div", "roll");
         const list = el("ul", "bill");
         for (const book of content.books.filter((one) => one.dishes)) {
             list.append(el("li", "head", book.title));
             for (const dish of book.dishes) list.append(el("li", "", dish));
         }
-        box.append(list);
+        if (!sets.has(page)) box.append(list);
         page.append(box);
         num(page, story.big, .14);
         page.append(el("p", "note", story.text));
@@ -259,19 +279,20 @@ const kinds = {
         list.style.setProperty("--to", `${box.clientHeight - list.offsetHeight - 12}px`);
     },
     ring(page, story) {
-        const box = el("div", "ring");
-        const disc = view(box, story);
+        const box = scene(page, "ring", { count: Number(story.big), title: story.text.match(/«(.+?)»/)?.[1] || "" }) || el("div", "ring");
         page.append(box);
         num(page, story.big, .18);
         page.append(el("p", "note", story.text));
+        if (sets.has(page)) return;
+        const disc = view(box, story);
         disc.className = "disc";
         box.style.setProperty("--reach", `${disc.offsetWidth / 2 + Math.max(18, disc.offsetWidth * .11)}px`);
         for (let n = 0; n < Number(story.big); n++) box.appendChild(el("b")).style.cssText = `--n: ${n}; --turn: ${n * 360 / Number(story.big)}deg`;
     },
     year(page, story) {
-        const grid = el("div", "year");
+        const grid = scene(page, "year", story) || el("div", "year");
         let day = 0;
-        [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].forEach((count, month) => {
+        if (!sets.has(page)) [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31].forEach((count, month) => {
             const row = el("div");
             row.style.setProperty("--n", month);
             row.append(el("span", "", "ЯФМАМИИАСОНД"[month]));
@@ -287,9 +308,9 @@ const kinds = {
     },
     notes(page, story) {
         const votes = new Map();
-        const box = el("div", story.chart || "cells");
+        const box = scene(page, "notes", story) || el("div", story.chart || "cells");
         for (const [title, times] of story.notes) votes.set(title, (votes.get(title) || 0) + times);
-        if (story.chart === "rank") {
+        if (!sets.has(page) && story.chart === "rank") {
             const most = Math.max(...votes.values());
             [...votes].sort((a, b) => b[1] - a[1]).forEach(([title, times], n) => {
                 const row = el("div", title === story.hit ? "hit" : "");
@@ -299,7 +320,7 @@ const kinds = {
                 row.append(el("span", "", title), bar);
                 box.append(row);
             });
-        } else {
+        } else if (!sets.has(page)) {
             for (const [title, times] of story.notes) {
                 for (let k = 0; k < times; k++) {
                     const cell = el("span", `cell${title === story.hit ? " hit" : ""}`, story.chart ? "" : title);
@@ -314,11 +335,13 @@ const kinds = {
         page.append(el("p", "note", story.text));
     },
     slips(page, story) {
-        const slip = el("div", "slip rise");
-        slip.append(el("small", "", story.label), el("span", "", story.slip), el("b", "stamp", story.stamp));
-        slip.lastChild.style.setProperty("--after", story.pools ? "3.4s" : "1.3s");
+        const slip = scene(page, "slips", story) || el("div", "slip rise");
         page.append(slip);
-        if (story.pools) {
+        if (!sets.has(page)) {
+            slip.append(el("small", "", story.label), el("span", "", story.slip), el("b", "stamp", story.stamp));
+            slip.lastChild.style.setProperty("--after", story.pools ? "3.4s" : "1.3s");
+        }
+        if (story.pools && !sets.has(page)) {
             const line = el("div", "line");
             const last = story.pools[story.pools.length - 1][0];
             page.append(line);
@@ -351,7 +374,7 @@ const kinds = {
         }).join("");
         const marks = [0, 6, 12, 18].map((hour) => `<text x="${at(hour, 24)[0]}" y="${at(hour, 24)[1]}">${hour}</text>`).join("");
         const peak = story.hours.indexOf(top);
-        page.append(art("dial", `<svg viewBox="-10 -10 220 220"><circle cx="100" cy="100" r="34"/>${bars}${marks}<text class="top" x="${at(peak, 106)[0]}" y="${at(peak, 106)[1]}">${top}</text></svg>`));
+        page.append(scene(page, "dial", story) || art("dial", `<svg viewBox="-10 -10 220 220"><circle cx="100" cy="100" r="34"/>${bars}${marks}<text class="top" x="${at(peak, 106)[0]}" y="${at(peak, 106)[1]}">${top}</text></svg>`));
         num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
@@ -411,10 +434,10 @@ const kinds = {
         text.style.fontSize = `${low}px`;
     },
     plate(page, story) {
-        const table = el("div", "table");
+        const table = scene(page, "plate", story) || el("div", "table");
         const plate = el("div", "plate");
         plate.append(el("span", "", story.dish));
-        table.append(
+        if (!sets.has(page)) table.append(
             art("fork", `<svg viewBox="0 0 24 160"><path d="M3 3v38M12 3v38M21 3v38" fill="none"/><path d="M3 40c0 13 6 15 6 25v87a3 3 0 0 0 6 0V65c0-10 6-12 6-25z"/></svg>`),
             plate,
             art("knife", `<svg viewBox="0 0 24 160"><path d="M8 3c9 12 12 44 9 73H8z"/><path d="M9 80h8l-1 72a3 3 0 0 1-6 0z"/></svg>`),
@@ -424,13 +447,14 @@ const kinds = {
         page.append(el("p", "note", story.text));
     },
     winner(page, story) {
-        const box = el("div", "prize");
+        const author = content.books.find((book) => book.title === story.book).author;
+        const box = scene(page, "winner", { ...story, title: story.book, author }) || el("div", "prize");
         const tome = el("figure", `tome${story.fall ? " off" : ""}`);
-        tome.append(el("em", "", content.books.find((book) => book.title === story.book).author), el("strong", "", story.book));
+        tome.append(el("em", "", author), el("strong", "", story.book));
         if (story.seal) tome.append(seal(...story.seal));
         if (story.scribble) tome.append(art("", `<svg class="scribble" viewBox="0 0 200 300" preserveAspectRatio="none"><path pathLength="1" d="M20,70 C70,10 120,150 60,170 S10,90 110,60 190,170 120,220 30,200 80,130 180,60 170,160 60,290 40,230 150,110 185,250"/></svg>`).firstElementChild);
         if (story.stamp) tome.append(el("b", "stamp", story.stamp));
-        box.append(tome);
+        if (!sets.has(page)) box.append(tome);
         page.append(box);
         wall(page, story.title, .13, "h1");
         page.append(el("p", "note", story.text));
@@ -449,8 +473,8 @@ const kinds = {
         list.style.setProperty("--to", `${Math.min((box.clientHeight - list.offsetHeight) / 2, box.clientHeight - list.offsetHeight - 24)}px`);
     },
     heap(page, story) {
-        const pile = el("div", "slabs");
-        story.names.forEach(([name, votes], n) => {
+        const pile = scene(page, "heap", story) || el("div", "slabs");
+        if (!sets.has(page)) story.names.forEach(([name, votes], n) => {
             const slab = el("i", "slab", votes > 1 ? `${name} ×${votes}` : name);
             if (n % 3 === 1) slab.dataset.tone = page.dataset.hue === "mono" ? "sun" : page.dataset.hue;
             if (n % 3 === 2) slab.dataset.tone = "ink";
@@ -460,8 +484,8 @@ const kinds = {
         page.append(pile);
     },
     talk(page, story) {
-        const chat = el("div", "chat");
-        story.words.forEach((word, n) => {
+        const chat = scene(page, "talk", story) || el("div", "chat");
+        if (!sets.has(page)) story.words.forEach((word, n) => {
             const bubble = el("span", `bubble${n % 2 ? " right" : ""}`, word);
             bubble.style.setProperty("--n", n);
             chat.append(bubble);
@@ -487,7 +511,7 @@ const kinds = {
             totals.append(cell);
         }
         card.append(el("span", "kind", story.label), el("strong", "", story.title), list, totals);
-        page.append(card);
+        page.append(scene(page, "card", { ...story, books: content.books }) || card);
     },
     collage(page, story) {
         const grid = el("div", "prints");
@@ -504,10 +528,6 @@ const kinds = {
         page.append(again);
     },
 };
-
-function beatOf(story) {
-    return story.beat ?? (story.tease ? 3 : story.setup ? 1 : .3);
-}
 
 function prepare(n) {
     const page = pages[n];
@@ -686,6 +706,7 @@ function activate(n) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
         root.style.setProperty("--time", `${lasts(story)}s`);
         pages[n].classList.add("live");
+        stage?.show(sets.get(pages[n]));
         for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(story));
         pages[n].querySelector("video")?.play().catch(() => {});
         if (old) setTimeout(() => { if (pages[at] !== old) old.classList.remove("live"); }, 1000);
@@ -701,7 +722,7 @@ function glide(top) {
     const begun = performance.now();
     const run = ++gliding;
     const tick = (now) => {
-        const part = Math.min((now - begun) / 950, 1);
+        const part = Math.min((now - begun) / 1300, 1);
         if (run !== gliding) return;
         feed.scrollTop = from + (top - from) * (part < .5 ? 4 * part ** 3 : 1 - (2 - 2 * part) ** 3 / 2);
         if (part < 1) return requestAnimationFrame(tick);
@@ -765,10 +786,6 @@ function invite() {
     if (content.credit) box.append(el("p", "credit", content.credit));
 }
 
-function lasts(story) {
-    return story.time || (story.tease ? 9 : story.setup ? 7.5 : 6.5);
-}
-
 function pause(on) {
     sound?.hold(on);
     root.classList.toggle("paused", on);
@@ -829,6 +846,7 @@ addEventListener("resize", () => {
     if (innerWidth === wide) return;
     const seen = at;
     wide = innerWidth;
+    sets.clear();
     for (const page of pages) {
         page.replaceChildren();
         delete page.dataset.ready;
