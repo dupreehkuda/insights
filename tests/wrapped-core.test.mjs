@@ -22,21 +22,21 @@ test("puts live numbers and their word forms into the text", () => {
 
 test("builds the result screens from votes and drops the ones nobody answered", () => {
     const deck = [
-        { scene: "chapter", title: "I" },
-        { scene: "shelf", poll: "bestClub" },
-        { scene: "shelf", poll: "worst" },
-        { scene: "chapter", title: "II" },
-        { scene: "talk", poll: "agree" },
-        { scene: "chapter", title: "III" },
-        { scene: "cloth", poll: "dish" },
-        { scene: "reel", poll: "hero", list: true },
-        { scene: "card", marks: [["bestClub", "книга года"], ["worst", "не зашла"]], totals: [["инсайтов", "{insights}"]] },
-        { scene: "photo", big: "{peak}:00", hours: true },
+        { kind: "chapter", title: "I" },
+        { kind: "winner", poll: "bestClub" },
+        { kind: "winner", poll: "worst" },
+        { kind: "chapter", title: "II" },
+        { kind: "talk", poll: "agree" },
+        { kind: "chapter", title: "III" },
+        { kind: "plate", poll: "dish" },
+        { kind: "credits", poll: "hero", list: true },
+        { kind: "card", marks: [["bestClub", "книга года"], ["worst", "не зашла"]], totals: [["инсайтов", "{insights}"]] },
+        { kind: "hours", big: "{peak}:00", hours: true },
     ];
     const results = [["bestClub", "Гроздья гнева", 3], ["bestClub", "Голос земли", 3], ["bestClub", "Табия", 1], ["dish", "Голос земли: Тарт с земляникой", 2], ["dish", "Табия: Луковый киш", 1], ["hero", "Бильбо", 1]];
     const out = resolve(deck, { results, answers: { bestClub: "Табия", dish: "Голос земли: Тарт с земляникой" }, stats });
 
-    assert.deepEqual(out.map((story) => story.title || story.poll || story.scene), ["I", "bestClub", "III", "dish", "hero", "card", "photo"]);
+    assert.deepEqual(out.map((story) => story.title || story.poll || story.kind), ["I", "bestClub", "III", "dish", "hero", "card", "hours"]);
     assert.equal(out[1].book, "Гроздья гнева");
     assert.equal(out[1].text, "3 голоса из 7. Столько же голосов: «Голос земли».");
     assert.equal(out[1].note, "Ваш голос: «Табия».");
@@ -51,9 +51,9 @@ test("builds the result screens from votes and drops the ones nobody answered", 
 });
 
 test("names people without quotes and keeps an empty poll section out", () => {
-    const out = resolve([{ scene: "chapter" }, { scene: "talk", poll: "agree" }, { scene: "chapter" }, { scene: "talk", poll: "disagree" }], { results: [["disagree", "Аня", 1], ["disagree", "Петя", 1]], answers: {}, stats });
+    const out = resolve([{ kind: "chapter" }, { kind: "talk", poll: "agree" }, { kind: "chapter" }, { kind: "talk", poll: "disagree" }], { results: [["disagree", "Аня", 1], ["disagree", "Петя", 1]], answers: {}, stats });
     assert.equal(out.length, 2);
-    assert.equal(out[1].title, "Аня");
+    assert.equal(out[1].name, "Аня");
     assert.equal(out[1].text, "1 голос из 2. Столько же голосов: Петя.");
     assert.equal(out[1].note, "");
 });

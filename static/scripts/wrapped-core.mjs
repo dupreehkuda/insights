@@ -60,17 +60,17 @@ function leaders(list = []) {
 }
 
 function verdict(story, list, mine) {
-    const short = (answer) => story.scene === "cloth" ? answer.split(": ").pop() : answer;
-    const name = (answer) => story.scene === "talk" ? answer : `«${short(answer)}»`;
+    const short = (answer) => story.kind === "plate" ? answer.split(": ").pop() : answer;
+    const name = (answer) => story.kind === "talk" ? answer : `«${short(answer)}»`;
     const top = leaders(list);
     const total = list.reduce((sum, one) => sum + one[1], 0);
     const votes = `${list[0][1]} ${plural(list[0][1], "голос", "голоса", "голосов")} из ${total}.`;
     const tie = top.length > 1 ? ` Столько же голосов: ${top.slice(1).map(name).join(", ")}.` : "";
     const own = !mine ? "" : top.some((one) => fold(one) === fold(mine)) ? "Ваш голос тоже здесь." : `Ваш голос: ${name(mine)}.`;
     const out = { ...story, text: votes + tie, note: own };
-    if (story.scene === "shelf") out.book = top[0];
-    if (story.scene === "talk") out.title = top[0];
-    if (story.scene === "cloth") {
+    if (story.kind === "winner") out.book = top[0];
+    if (story.kind === "talk") out.name = top[0];
+    if (story.kind === "plate") {
         out.dish = short(top[0]);
         out.text = `Из меню к книге «${top[0].split(": ")[0]}». ${out.text}`;
     }
@@ -81,7 +81,7 @@ export function resolve(deck, { results, answers, stats }) {
     const votes = tally(results);
     const stories = deck.map((story) => {
         const out = { ...story };
-        for (const field of ["lead", "big", "title", "text"]) if (out[field]) out[field] = fillIn(out[field], stats);
+        for (const field of ["setup", "big", "title", "text"]) if (out[field]) out[field] = fillIn(out[field], stats);
         if (out.hours) out.hours = stats.hours;
         if (out.totals) out.totals = out.totals.map(([label, value]) => [label, fillIn(value, stats)]);
         if (out.marks) out.stamps = Object.fromEntries(out.marks.flatMap(([poll, label]) => leaders(votes[poll]).map((title) => [title, label])));
@@ -90,5 +90,5 @@ export function resolve(deck, { results, answers, stats }) {
         if (out.list) return { ...out, names: votes[out.poll] };
         return verdict(out, votes[out.poll], answers[out.poll]);
     }).filter(Boolean);
-    return stories.filter((story, n) => story.scene !== "chapter" || (stories[n + 1] && stories[n + 1].scene !== "chapter"));
+    return stories.filter((story, n) => story.kind !== "chapter" || (stories[n + 1] && stories[n + 1].kind !== "chapter"));
 }
