@@ -666,11 +666,11 @@ function options(box, story) {
         if (mark.author) row.append(el("em", "", mark.author));
         parent.append(row);
     };
-    if (ask.menus) {
-        for (const book of ask.menus) {
+    if (ask.menus || ask.casts) {
+        for (const book of ask.menus || ask.casts) {
             const group = el("fieldset", "group");
             group.append(el("legend", "", book.title));
-            for (const dish of book.dishes) add(group, dish, `${book.title}: ${dish}`);
+            for (const one of ask.menus ? book.dishes : book.heroes) add(group, one, ask.menus ? `${book.title}: ${one}` : one);
             list.append(group);
         }
     } else if (ask.books) {

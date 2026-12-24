@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fillIn, lasts, plural, resolve, tally } from "../static/scripts/wrapped-core.mjs";
+import { fillIn, lasts, plural, questions, resolve, tally } from "../static/scripts/wrapped-core.mjs";
 
 const stats = { insights: 173, chars: 36905, hours: Array.from({ length: 24 }, (_, hour) => hour === 19 ? 77 : 1) };
 
@@ -84,4 +84,12 @@ test("turns a fact into a guess with the real answer among the options", () => {
     assert.equal(book.tease, false);
     assert.deepEqual([...talk.guess.options].sort(), ["Аня", "Боря", "Вера"]);
     assert.equal(resolve([{ kind: "winner", poll: "bestClub", tease: true, guess: { ask: "?" } }], { ...state, results: [["bestClub", "Гроздья гнева", 1]] })[0].tease, true);
+});
+
+test("offers heroes from the books of the year and falls back to free text without them", () => {
+    const books = [{ title: "Гроздья гнева", heroes: ["Том Джоуд", "Ма Джоуд"] }, { title: "Голос земли" }];
+    const pick = (list) => list.find((ask) => ask.id === "hero");
+    assert.deepEqual(pick(questions({ books }, [])).casts, [books[0]]);
+    assert.equal(pick(questions({ books }, [])).hint, undefined);
+    assert.equal(pick(questions({ books: [books[1]] }, [])).hint, "Из любой книги");
 });
