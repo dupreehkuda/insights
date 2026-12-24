@@ -466,19 +466,20 @@ const sets = {
             const list = [];
             order.forEach(([title, times], row) => {
                 const z = (row - (order.length - 1) / 2) * 1.32;
-                const label = flat(decal(4.1, .5, words(title, tone.type, prose, 820, 100, 58)), 0, .01, z - .64);
-                const total = flat(decal(.5, .5, words(String(times), tone.type, caps, 100, 100, 84)), -2.05 + times * step + .36, .01, z + .2);
+                const lean = z * .036;
+                const label = flat(decal(4.1, .5, words(title, tone.type, prose, 820, 100, 58)), lean, .01, z - .64);
+                const total = flat(decal(.5, .5, words(String(times), tone.type, caps, 100, 100, 84)), lean - 2.05 + times * step + .36, .01, z + .2);
                 scene.add(label, total);
                 list.push([label, row * .2, null], [total, row * .2 + times * .13 + .5, null]);
                 for (let k = 0; k < times; k++) {
-                    const block = chunk(step - .07, .26, .5, title === hit ? pop : tone.type);
-                    block.position.set(-2.05 + step * (k + .5), .13, z + .2);
+                    const block = chunk(step - .07, .26, .5, title === hit ? tone.accent : tone.type);
+                    block.position.set(lean - 2.05 + step * (k + .5), .13, z + .2);
                     scene.add(block);
                     list.push([block, row * .2 + k * .13 + .3, block.position.y]);
                 }
             });
             return {
-                scene, frame: [4.6, order.length * 1.06 + .4], at: [0, 0, -.15], view: [.08, 1, .7],
+                scene, frame: [4.9, order.length * 1.06 + .4], at: [0, 0, -.15], view: [0, 1, .7],
                 update(t) {
                     for (const [mesh, from, y] of list) {
                         const k = (t - from) / .9;

@@ -485,6 +485,7 @@ const kinds = {
             pile.append(slab);
         });
         page.append(pile);
+        if (story.text) page.append(el("p", "note", story.text));
     },
     talk(page, story) {
         const chat = scene(page, "talk", story) || el("div", "chat");
