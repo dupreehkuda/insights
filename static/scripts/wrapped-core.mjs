@@ -23,11 +23,12 @@ export function plural(n, one, few, many) {
 
 export function questions(content, people) {
     const books = content.books.map((book) => book.title);
+    const casts = content.books.filter((book) => book.heroes);
     return [
         { id: "bestClub", title: "Любимая книга клуба за год", books },
-        { id: "bestEver", title: "Любимая книга вообще", hint: "Автор и название" },
+        { id: "bestEver", title: "Любимая книга вообще за год", hint: "Автор и название" },
         { id: "worst", title: "Какая книга разочаровала, взбесила или не зашла", books },
-        { id: "hero", title: "Любимый герой", hint: "Из любой книги" },
+        { id: "hero", title: "Любимый герой", ...(casts.length ? { casts } : { hint: "Из любой книги" }) },
         { id: "hardest", title: "На каком обсуждении было сложнее всего", books },
         { id: "dish", title: "Любимая еда клуба за год", menus: content.books.filter((book) => book.dishes) },
         { id: "disagree", title: "С кем вы чаще не согласны на встречах", people },
