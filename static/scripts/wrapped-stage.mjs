@@ -323,7 +323,7 @@ export function stampArt(text, color, line = false) {
     const g = board(1);
     const seed = [...text].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 89;
     const tint = new T.Color(color).getRGB({}, T.SRGBColorSpace);
-    const band = line ? 92 : 98;
+    const band = line ? 92 : 112;
     g.translate(w / 2, h / 2);
     if (!line) {
         for (const [cut, thick] of [[26, 15], [50, 5]]) {
@@ -336,18 +336,18 @@ export function stampArt(text, color, line = false) {
         g.font = caps.replace("$", 58);
         g.textAlign = "center";
         g.textBaseline = "middle";
-        arc(g, "КНИЖНЫЙ КЛУБ", w / 2 - 128, h / 2 - 128, 58);
-        arc(g, "2026", w / 2 - 128, h / 2 - 124, 58, true);
+        arc(g, "КНИЖНЫЙ КЛУБ", 500, h / 2 - 122, 58);
+        arc(g, "2026", 500, h / 2 - 120, 58, true);
         for (const x of [-150, 150]) {
             g.beginPath();
-            for (let k = 0; k < 8; k++) g.lineTo(x + Math.cos(k * Math.PI / 4) * (k % 2 ? 7 : 20), 196 - Math.abs(x) * .16 + Math.sin(k * Math.PI / 4) * (k % 2 ? 7 : 20));
+            for (let k = 0; k < 8; k++) g.lineTo(x + Math.cos(k * Math.PI / 4) * (k % 2 ? 7 : 20), 200 - Math.abs(x) * .06 + Math.sin(k * Math.PI / 4) * (k % 2 ? 7 : 20));
             g.fill();
         }
     }
     for (const y of [-1, 1]) {
         g.fillRect(-w / 2 + 14, y * (band + 8) - 5, w - 28, 10);
     }
-    write(g, text.toUpperCase(), { font: caps, size: band * 1.7, room: w - 110, tall: band * 2 - 14, y: -band + 7, align: "center", middle: true });
+    write(g, text.toUpperCase(), { font: caps, size: 176, room: w - 110, tall: band * 2 - 14, y: -band + 3, align: "center", middle: true });
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = .3;
     g.drawImage(g.canvas, 4, 3);
@@ -814,7 +814,7 @@ const sets = {
             });
         }
         return {
-            scene, frame: !pools ? stood ? [8.8, 4.3] : [5.1, 5.6] : wide ? [long + w + 1.5, 2.15] : [long + .5, 3.6], at: [0, !pools ? stood ? 0 : .05 : wide ? 0 : .15, 0], view: [.12, .04, 1], deep: .45,
+            scene, frame: !pools ? stood ? [8.8, 4.3] : [5.1, 5.6] : wide ? [long + w + 1.5, 2.15] : [long + .5, 3.6], at: [pools && wide ? .3 : 0, !pools ? stood ? 0 : .05 : wide ? 0 : .15, 0], view: [.12, .04, 1], deep: .45,
             update(t) {
                 const k = t / 1.4;
                 const kick = hit(t - when);
@@ -1350,8 +1350,7 @@ sets.luck = ({ people, hit }, tone) => {
         cards.push(card);
         own.forEach((title, level) => {
             const color = tints.get(title);
-            const size = long - rand(who * 7 + level) * .08;
-            const item = book({ w: thick - .02, h: size, d: deep, color, spine: spineMap(title, color, dark(color) ? tone.paper : tone.ink, size, thick, true) });
+            const item = book({ w: thick - .02, h: long, d: deep, color, spine: spineMap(title, color, dark(color) ? tone.paper : tone.ink, long, thick, true) });
             item.rotation.z = -Math.PI / 2;
             item.userData = { x: x + (rand(who * 5 + level + 1) - .5) * .03, y: thick * (level + .5), z: z + (rand(who * 3 + level + 2) - .5) * .04, turn: (rand(who * 11 + level + 4) - .5) * .035, from: .55 + level * .6 + c * .09 + r * .25, top: level === own.length - 1 };
             scene.add(item);
@@ -1365,7 +1364,7 @@ sets.luck = ({ people, hit }, tone) => {
                 const { x, y, z, turn, from, top } = item.userData;
                 const k = (t - from) / .7;
                 item.visible = k > 0;
-                item.position.set(x, y + 2.8 * (1 - clamp(k) ** 2) + (k > 1 ? Math.abs(Math.sin((k - 1) * 6)) * Math.exp((1 - k) * 4) * .07 : 0), z);
+                item.position.set(x, y + 2.2 * (1 - clamp(k) ** 2) + (k > 1 ? Math.abs(Math.sin((k - 1) * 6)) * Math.exp((1 - k) * 4) * .07 : 0), z);
                 item.rotation.y = turn + (1 - out(k)) * .4 + (top ? Math.sin(t * .7 + x) * .012 : 0);
             }
             for (const card of cards) {

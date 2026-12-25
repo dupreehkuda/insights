@@ -362,9 +362,18 @@ body::after {
 
 .slip { position: relative; flex: none; margin: auto 0; padding: 30px 18px 24px; border: 3px solid var(--ink); background: var(--paper); box-shadow: 8px 8px 0 var(--accent); color: var(--ink); font: italic 600 clamp(21px, 5.8vw, 34px)/1.15 var(--text); text-align: center; }
 .slip small { position: absolute; top: 8px; left: 12px; font: 800 13px/1 var(--display); font-stretch: 70%; font-style: normal; text-transform: uppercase; }
-.slip:has(.stamp) { padding-bottom: clamp(96px, 27vw, 158px); text-align: left; }
+.slip:has(.stamp) { padding-bottom: clamp(128px, 36vw, 210px); text-align: left; }
 .slip .stamp { position: absolute; right: 12px; bottom: 8px; }
+.line { position: relative; flex: none; height: 13vh; margin: 2vh 0 34px; border-bottom: 3px solid; }
+.col { position: absolute; bottom: 7px; display: flex; flex-direction: column-reverse; gap: 4px; }
 .col b { width: 30px; height: 15px; border: 2px solid var(--ink); background: var(--paper); }
+.col.won b:last-child { background: var(--accent); }
+.tick { position: absolute; top: 100%; height: 9px; border-left: 3px solid; }
+.tick span { position: absolute; top: 13px; left: -3px; font: 800 14px/1 var(--display); font-stretch: 70%; white-space: nowrap; }
+.page.timed:not(.live) :is(.col, .tick) { opacity: 0; }
+.live .col { animation: rise .9s var(--snap) calc(var(--beat) + .6s + var(--n) * .28s) both; }
+.live .tick { animation: rise .9s var(--snap) calc(var(--beat) + .4s) both; }
+
 .luck { display: grid; flex: 1; gap: clamp(8px, 1.8vh, 18px); align-content: center; min-height: 0; padding-block: 2vh; }
 .luck div { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .luck span { flex: 0 0 100%; font: italic 600 clamp(16px, 4.3vw, 24px)/1.1 var(--text); }
@@ -373,14 +382,6 @@ body::after {
 .luck b { margin-left: 4px; font: 900 22px/1 var(--display); font-stretch: 70%; }
 .page.timed:not(.live) .luck div { opacity: 0; }
 .live .luck div { animation: rise .9s var(--snap) calc(var(--beat) + var(--n) * .18s) both; }
-.line { position: relative; flex: none; height: 13vh; margin: 2vh 0 34px; border-bottom: 3px solid; }
-.col { position: absolute; bottom: 7px; display: flex; flex-direction: column-reverse; gap: 4px; }
-.col.won b:last-child { background: var(--accent); }
-.tick { position: absolute; top: 100%; height: 9px; border-left: 3px solid; }
-.tick span { position: absolute; top: 13px; left: -3px; font: 800 14px/1 var(--display); font-stretch: 70%; white-space: nowrap; }
-.page.timed:not(.live) :is(.col, .tick) { opacity: 0; }
-.live .col { animation: rise .9s var(--snap) calc(var(--beat) + .6s + var(--n) * .28s) both; }
-.live .tick { animation: rise .9s var(--snap) calc(var(--beat) + .4s) both; }
 
 .dial { position: relative; display: block; flex: 1; min-height: 0; margin-block: 2vh 1vh; }
 .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -494,7 +495,7 @@ body::after {
 .tome::after { content: ""; flex: none; height: 15%; margin: auto -9.6% 0; border-top: 3px solid var(--ink); background: var(--hue); }
 .tome.off { rotate: 13deg; translate: 0 5%; }
 .tome .seal { right: -24%; bottom: 20%; width: 50%; background: var(--type); color: var(--field); font-size: clamp(22px, 6.5vw, 40px); }
-.tome .stamp { position: absolute; left: 50%; top: 58%; translate: -50% 0; }
+.tome .stamp { position: absolute; left: 50%; top: 42%; width: 78%; translate: -50% 0; }
 .scribble { position: absolute; inset: -6%; width: 112%; height: 112%; overflow: visible; }
 .scribble path { fill: none; stroke: var(--ink); stroke-dasharray: 1; stroke-dashoffset: 1; stroke-linecap: round; stroke-width: 5; }
 .live .scribble path { animation: draw 1.5s ease-in-out calc(var(--beat) + .7s) forwards; }
