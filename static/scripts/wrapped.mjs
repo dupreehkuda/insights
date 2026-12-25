@@ -57,6 +57,7 @@ let started = !timed;
 let entering = false;
 let crowned = false;
 let gliding = 0;
+let takes = 0;
 let sliding = false;
 let muted = false;
 let sound = null;
@@ -1217,6 +1218,16 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
     if (timed) pause(document.hidden, true);
 });
+async function rehearse() {
+    const run = ++takes;
+    for (let n = 0; n < pages.length && run === takes; n++) {
+        await new Promise((done) => setTimeout(done, 160));
+        while (sliding || root.classList.contains("paused")) await new Promise((done) => setTimeout(done, 300));
+        if (run !== takes) return;
+        prepare(n);
+    }
+}
+
 addEventListener("resize", () => {
     if (innerWidth === wide) return;
     const seen = at;
@@ -1229,8 +1240,10 @@ addEventListener("resize", () => {
     if (!timed) return deck.forEach((story, n) => form(pages[n], story));
     at = -1;
     activate(seen);
+    if (stage && innerWidth >= 640) rehearse();
 });
 
 feed.scrollTop = pages[Math.min(Number(location.hash.slice(1)) || 0, pages.length - 1)].parentElement.offsetTop;
 if (timed) invite();
 else locate();
+if (timed && stage && innerWidth >= 640) rehearse();

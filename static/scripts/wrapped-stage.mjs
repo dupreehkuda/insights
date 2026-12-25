@@ -2289,7 +2289,7 @@ function film(renderer) {
                 float other = texture2D(deep, uv).x;
                 float spread = ring(other);
                 float weight = smoothstep(part - .15, part + .15, other > depth ? min(own, spread) : spread);
-                sum += texture2D(map, uv) * weight;
+                if (weight > 0.) sum += textureLod(map, uv, 0.) * weight;
                 count += weight;
             }
             sum /= count;
@@ -2310,6 +2310,11 @@ function film(renderer) {
             for (const one of glow) one.setSize(Math.ceil(wide / 4), Math.ceil(high / 4));
             bright.uniforms.px.value.set(1 / wide, 1 / high);
             print.uniforms.px.value.set(high * .0085 / wide, .0085);
+        },
+        ready(scene, camera) {
+            renderer.setRenderTarget(main);
+            renderer.compile(scene, camera);
+            renderer.setRenderTarget(null);
         },
         shoot(scene, camera, focus, blur) {
             renderer.setRenderTarget(main);
@@ -2338,7 +2343,7 @@ export async function studio() {
     const canvas = document.createElement("canvas");
     const still = document.createElement("canvas");
     const pen = still.getContext("2d");
-    const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: false });
     const camera = new T.PerspectiveCamera(FOV, 1, .1, 200);
     const env = new T.PMREMGenerator(renderer).fromScene(room(), .03).texture;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2349,6 +2354,7 @@ export async function studio() {
     let last = 0;
     let sharp = 2;
     let slow = 0;
+    let shot = 0;
     await Promise.all([document.fonts.load('italic 600 20px "Literata"', "Клуб"), document.fonts.load('900 20px "Roboto Flex"', "Клуб")]);
     canvas.className = still.className = "stage";
     renderer.toneMapping = T.NeutralToneMapping;
@@ -2407,6 +2413,8 @@ export async function studio() {
             slow = 0;
             fit();
         }
+        if (time - shot < 9.5) return;
+        shot = time;
         draw();
     }
     requestAnimationFrame(tick);
@@ -2421,7 +2429,10 @@ export async function studio() {
             set.motes = dust.update;
             set.beat = beat;
             set.time = time;
-            renderer.compileAsync(set.scene, camera).catch(() => {});
+            lens.ready(set.scene, camera);
+            set.scene.traverse((one) => {
+                for (const material of [one.material || []].flat()) for (const map of Object.values(material)) if (map?.isTexture) renderer.initTexture(map);
+            });
             return set;
         },
         wake() {
