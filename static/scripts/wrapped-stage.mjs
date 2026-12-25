@@ -658,7 +658,7 @@ const sets = {
         const unit = Math.min(.54, 4.3 / order.length);
         const cloths = [tone.sun, mix(tone.sea, tone.ink, .55), tone.rose, tone.sea, mix(tone.sun, tone.ink, .6), mix(tone.paper, "#fff", .5), mix(tone.rose, tone.ink, .5)].filter((color) => color !== tone.field);
         const flag = tone.field === tone.jam ? tone.sun : tone.jam;
-        const tab = new T.MeshStandardMaterial({ roughness: .9, map: paint(128, 64, (g, w, h) => {
+        const tab = new T.MeshStandardMaterial({ color: "#d4d4d4", roughness: .9, map: paint(128, 64, (g, w, h) => {
             g.fillStyle = flag;
             g.fillRect(0, 0, w, h);
             grain(g, w * 3, h * 3);
@@ -746,10 +746,10 @@ const sets = {
                         const part = hit / (.9 + rand(n * 10 + k) * .5);
                         const far = (1 - Math.exp(-hit * 4)) * (.25 + rand(n * 10 + k + .6) * .45);
                         spot.position.set(one.x + (k % 2 ? 1 : -1) * (long / 2 + far), one.y - thick / 2 - .08 + far * .2, one.z + (rand(n * 10 + k + .8) - .6) * deep);
-                        spot.scale.setScalar(f > 0 && part < 1 ? (.14 + part * .55) * (n ? top ? 1.2 : .7 : 1.5) : 0);
+                        spot.scale.setScalar(f > 0 && part < 1 ? (.16 + part * .6) * (n ? top ? 1.5 : .7 : 1.8) : 0);
                         spot.updateMatrix();
                         puffs.setMatrixAt(n * 10 + k, spot.matrix);
-                        puffs.userData.setX(n * 10 + k, (n ? top ? .26 : .12 : .34) * (1 - part) ** 1.5 * clamp(hit * 30));
+                        puffs.userData.setX(n * 10 + k, (n ? top ? .4 : .14 : .5) * (1 - part) ** 1.5 * clamp(hit * 30));
                     }
                 });
                 puffs.instanceMatrix.needsUpdate = puffs.userData.needsUpdate = true;
