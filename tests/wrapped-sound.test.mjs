@@ -42,7 +42,9 @@ function room(t, fixed) {
         made,
         cue: (name, detail = {}) => bus.dispatchEvent(new CustomEvent("wrapped-cue", { detail: { name, ...detail } })),
         set: (detail) => bus.dispatchEvent(new CustomEvent("wrapped-settings", { detail })),
-        wait: (ms = 1600) => t.mock.timers.tick(ms),
+        wait: (ms = 1600) => {
+            for (let done = 0; done < ms; done += 40) t.mock.timers.tick(40);
+        },
         live: () => made.filter((one) => !one.paused).map((one) => `${one.src}@${one.volume}`),
     };
 }
