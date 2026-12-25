@@ -89,6 +89,18 @@ function scene(page, kind, data, whole = false) {
     return set.box;
 }
 
+function bubbles(words) {
+    const chat = el("div", "chat");
+    const lead = Array.isArray(words[0]) ? words[0][0] : null;
+    words.forEach((one, n) => {
+        const [who, word] = Array.isArray(one) ? one : [null, one];
+        const bubble = el("span", `bubble${(who ? who !== lead : n % 2) ? " right" : ""}`, word);
+        bubble.style.setProperty("--n", n);
+        chat.append(bubble);
+    });
+    return chat;
+}
+
 function say(text) {
     notice.textContent = text;
     notice.hidden = !text;
@@ -365,6 +377,7 @@ const kinds = {
                 line.append(tick);
             }
         }
+        if (story.words && !sets.has(page)) page.append(bubbles(story.words));
         if (story.big) num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
@@ -488,13 +501,7 @@ const kinds = {
         if (story.text) page.append(el("p", "note", story.text));
     },
     talk(page, story) {
-        const chat = scene(page, "talk", story) || el("div", "chat");
-        if (!sets.has(page)) story.words.forEach((word, n) => {
-            const bubble = el("span", `bubble${n % 2 ? " right" : ""}`, word);
-            bubble.style.setProperty("--n", n);
-            chat.append(bubble);
-        });
-        page.append(chat);
+        page.append(scene(page, "talk", story) || bubbles(story.words));
         wall(page, story.name, .2, "h1");
         page.append(el("p", "note", story.text));
     },
