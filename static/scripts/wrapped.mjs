@@ -12,10 +12,11 @@ const api = `/api/wrapped/${encodeURIComponent(key)}`;
 let respondent = localStorage.getItem("wrappedRespondent");
 if (!respondent) localStorage.setItem("wrappedRespondent", (respondent = crypto.randomUUID()));
 let studio = null;
+let ink = null;
 const [content, state] = await Promise.all([
     load(key),
     fetch(`${api}?respondent=${respondent}${admin ? `&admin=${encodeURIComponent(admin)}` : ""}`).then((res) => (res.ok ? res.json() : null), () => null).then((got) => {
-        if (got?.results) studio = import("./wrapped-stage.mjs").then((mod) => mod.studio()).catch(() => null);
+        if (got?.results) studio = import("./wrapped-stage.mjs").then((mod) => ((ink = mod.stampArt), mod.studio())).catch(() => null);
         return got;
     }),
     new Promise((done) => (function check() { getComputedStyle(feed).position === "fixed" ? done() : setTimeout(check, 30); })()),
@@ -219,6 +220,13 @@ function seal(ring, centre) {
     return box;
 }
 
+function stamp(text, line) {
+    const box = el("b", line ? "mark" : "stamp");
+    box.setAttribute("aria-label", text);
+    box.append(ink ? ink(text, getComputedStyle(root).getPropertyValue("--jam").trim(), line) : text);
+    return box;
+}
+
 function shelf() {
     const row = el("div", "shelf");
     content.books.forEach((book, n) => {
@@ -355,11 +363,24 @@ const kinds = {
         num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
+    luck(page, story) {
+        const box = scene(page, "luck", story) || el("div", "luck");
+        if (!sets.has(page)) story.people.forEach(([name, list], n) => {
+            const row = el("div", name === story.hit ? "hit" : "");
+            row.style.setProperty("--n", n);
+            row.append(el("span", "", name), ...list.map((title) => el("i", "", title)));
+            row.firstChild.append(el("b", "", list.length));
+            box.append(row);
+        });
+        page.append(box);
+        num(page, story.big, .15);
+        page.append(el("p", "note", story.text));
+    },
     slips(page, story) {
         const slip = scene(page, "slips", story) || el("div", "slip rise");
         page.append(slip);
         if (!sets.has(page)) {
-            slip.append(el("small", "", story.label), el("span", "", story.slip), el("b", "stamp", story.stamp));
+            slip.append(el("small", "", story.label), el("span", "", story.slip), stamp(story.stamp));
             slip.lastChild.style.setProperty("--after", story.pools ? "3.4s" : "1.3s");
         }
         if (story.pools && !sets.has(page)) {
@@ -410,7 +431,7 @@ const kinds = {
         }
         page.append(el("p", "note", story.text));
         page.dataset.shape = story.shape || 0;
-        if (story.stamp) (box || view(page, story)).append(el("b", "stamp", story.stamp));
+        if (story.stamp) (box || view(page, story)).append(stamp(story.stamp));
         else if (!box) view(page, story);
     },
     quote(page, story) {
@@ -474,7 +495,7 @@ const kinds = {
         tome.append(el("em", "", author), el("strong", "", story.book));
         if (story.seal) tome.append(seal(...story.seal));
         if (story.scribble) tome.append(art("", `<svg class="scribble" viewBox="0 0 200 300" preserveAspectRatio="none"><path pathLength="1" d="M20,70 C70,10 120,150 60,170 S10,90 110,60 190,170 120,220 30,200 80,130 180,60 170,160 60,290 40,230 150,110 185,250"/></svg>`).firstElementChild);
-        if (story.stamp) tome.append(el("b", "stamp", story.stamp));
+        if (story.stamp) tome.append(stamp(story.stamp));
         if (!sets.has(page)) box.append(tome);
         page.append(box);
         wall(page, story.title, .13, "h1");
@@ -518,7 +539,7 @@ const kinds = {
             const row = el("li");
             row.style.setProperty("--n", n);
             row.append(el("span", "", `${book.author}. ${book.title}`));
-            if (story.stamps?.[book.title]) row.append(el("b", "mark", story.stamps[book.title]));
+            if (story.stamps?.[book.title]) row.append(stamp(story.stamps[book.title], true));
             list.append(row);
         });
         for (const [label, value] of story.totals) {
