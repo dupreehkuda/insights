@@ -546,13 +546,14 @@ const sets = {
         };
     },
 
-    slips({ slip, label, stamp, pools, years }, tone) {
+    slips({ slip, label, stamp, pools, years, words: said }, tone) {
         const scene = base(tone, { wall: true, reach: 4 });
         const rig = new T.Group();
         const paper = sheet(3.5, 1.2, new T.MeshStandardMaterial({ map: slipMap(slip, tone.paper, tone.ink, 1050, 360, label), roughness: .88 }), null, .09);
         const mark = decal(1.75, .55, stampMap(stamp, tone));
-        const high = pools ? 1.25 : 0;
+        const high = pools ? 1.25 : said ? 2.2 : 0;
         const list = [];
+        const speak = said ? chat(scene, said, tone, { step: .66, mid: -.75, from: 2.6, gap: .75 }) : null;
         paper.rotation.x = Math.PI / 2;
         mark.position.set(1.05, -.7, .12);
         mark.rotation.z = .12;
@@ -582,13 +583,14 @@ const sets = {
             }
         }
         return {
-            scene, frame: pools ? [4.3, 4.4] : [4.3, 2.4], at: [0, pools ? -.15 : -.1, 0], view: [.12, .04, 1], deep: .45,
+            scene, frame: pools ? [4.3, 4.4] : said ? [4.3, 5.5] : [4.3, 2.4], at: [0, pools ? -.15 : said ? .25 : -.1, 0], view: [.12, .04, 1], deep: .45,
             update(t) {
                 const k = t / 1.4;
                 rig.visible = t > 0;
                 rig.position.set(0, high + (1 - land(k)) * 1.6, .5 + Math.sin(t * .8) * .05);
                 rig.rotation.set((1 - out(k)) * -1.3 + Math.sin(t * .6) * .04, Math.sin(t * .5) * .12, -.04);
                 punch(mark, (t - (pools ? 3.4 : 1.6)) / .6);
+                speak?.(t);
                 for (const [mesh, from, y] of list) {
                     const f = (t - from) / .9;
                     mesh.visible = f > 0;
@@ -833,16 +835,16 @@ const sets = {
     },
 };
 
-sets.talk = ({ words: said }, tone) => {
-    const scene = base(tone, { wall: true, reach: 4.5 });
+function chat(scene, said, tone, { step, mid = 0, from = 0, gap = .3 }) {
     const probe = document.createElement("canvas").getContext("2d");
-    const step = Math.min(.86, 4.9 / said.length);
+    const lead = Array.isArray(said[0]) ? said[0][0] : null;
     probe.font = plain.replace("$", 100);
-    const list = said.map((word, n) => {
-        const right = n % 2;
+    const list = said.map((one, n) => {
+        const [who, word] = Array.isArray(one) ? one : [null, one];
+        const right = who ? who !== lead : n % 2;
         const color = right ? tone.type : tone.accent;
-        const w = Math.min(.7 + probe.measureText(word).width / 100 * .36, 3.3);
         const h = step * .7;
+        const w = Math.min(.7 + probe.measureText(word).width / 100 * h * .6, 3.5);
         const rig = new T.Group();
         const body = cast(new T.Mesh(new T.ExtrudeGeometry(bubble(w, h, right), { depth: .1, bevelEnabled: true, bevelThickness: .035, bevelSize: .035, bevelSegments: 4, curveSegments: 10 }), new T.MeshPhysicalMaterial({ color, roughness: .4, clearcoat: .6, clearcoatRoughness: .3 })));
         const text = decal(w - .3, h * .74, paint(Math.round((w - .3) * 240), Math.round(h * .74 * 240), (g, cw, ch) => {
@@ -851,24 +853,27 @@ sets.talk = ({ words: said }, tone) => {
         }));
         text.position.z = .142;
         rig.add(body, text);
-        rig.userData = { x: (right ? 1 : -1) * (2 - w / 2), y: ((said.length - 1) / 2 - n) * step, turn: (rand(n) - .5) * .2 };
+        rig.userData = { x: (right ? 1 : -1) * (2 - w / 2), y: mid + ((said.length - 1) / 2 - n) * step, turn: (rand(n) - .5) * .2 };
         scene.add(rig);
         return rig;
     });
-    return {
-        scene, frame: [4.3, said.length * step + .3], at: [0, -.1, 0], view: [.1, .04, 1], deep: .44,
-        update(t) {
-            list.forEach((rig, n) => {
-                const { x, y, turn } = rig.userData;
-                const k = land((t - n * .3) / .9);
-                const say = Math.max(0, 1 - Math.abs(((t * .85) % (said.length + 1.5)) - n) * 1.5) * clamp(t - said.length * .3 - .6);
-                rig.visible = t > n * .3;
-                rig.scale.setScalar(Math.max(k * (1 + Math.sin(say * Math.PI) * .1), .001));
-                rig.position.set(x, y + Math.sin(t * 1.1 + n * 1.7) * .035, .32 + (n % 3) * .12);
-                rig.rotation.set(0, turn + Math.sin(t * .7 + n) * .08, (rand(n + 4) - .5) * .08);
-            });
-        },
+    return (t) => {
+        list.forEach((rig, n) => {
+            const { x, y, turn } = rig.userData;
+            const k = land((t - from - n * gap) / .9);
+            const say = Math.max(0, 1 - Math.abs((((t - from) * .85) % (said.length + 1.5)) - n) * 1.5) * clamp(t - from - said.length * gap - .6);
+            rig.visible = t > from + n * gap;
+            rig.scale.setScalar(Math.max(k * (1 + Math.sin(say * Math.PI) * .1), .001));
+            rig.position.set(x, y + Math.sin(t * 1.1 + n * 1.7) * .035, .32 + (n % 3) * .12);
+            rig.rotation.set(0, turn + Math.sin(t * .7 + n) * .08, (rand(n + 4) - .5) * .08);
+        });
     };
+}
+
+sets.talk = ({ words: said }, tone) => {
+    const scene = base(tone, { wall: true, reach: 4.5 });
+    const step = Math.min(.86, 4.9 / said.length);
+    return { scene, frame: [4.3, said.length * step + .3], at: [0, -.1, 0], view: [.1, .04, 1], deep: .44, update: chat(scene, said, tone, { step }) };
 };
 
 sets.card = ({ label, title, books, stamps = {}, totals }, tone) => {
