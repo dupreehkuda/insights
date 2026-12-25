@@ -325,7 +325,7 @@ const kinds = {
     },
     notes(page, story) {
         const votes = new Map();
-        const box = scene(page, "notes", story) || el("div", story.chart || "cells");
+        const box = scene(page, "notes", story) || el("div", story.chart === "rank" ? "rank" : "cells");
         for (const [title, times] of story.notes) votes.set(title, (votes.get(title) || 0) + times);
         if (!sets.has(page) && story.chart === "rank") {
             const most = Math.max(...votes.values());
