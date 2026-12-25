@@ -73,11 +73,11 @@ export function desk(key) {
             } catch {}
             if (kept?.code) {
                 Object.assign(room, kept);
-                if (take(await look())) return true;
+                if (take(await look())) return (room.kept = true);
             }
             const made = await call("POST", "");
             if (!made) return (room.alive = false);
-            Object.assign(room, made, { state: null });
+            Object.assign(room, made, { state: null, kept: false });
             localStorage.setItem(store, JSON.stringify(made));
             return take(await look());
         },

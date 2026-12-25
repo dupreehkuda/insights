@@ -1068,7 +1068,7 @@ function lobby(box) {
         });
         while (crew.children.length > view.players.length) crew.lastChild.remove();
         head.textContent = view.players.length ? `В игре ${view.players.length}` : "Ждём первого игрока";
-        anew.hidden = !view.done.length;
+        anew.hidden = !room.kept;
     };
     const fill = () => {
         box.querySelector(".pass")?.remove();
