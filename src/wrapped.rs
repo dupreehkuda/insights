@@ -44,12 +44,12 @@ struct State {
 
 type Api = Result<HttpResponse, actix_web::Error>;
 
-fn db_error(err: tokio_postgres::Error) -> actix_web::Error {
+pub(crate) fn db_error(err: tokio_postgres::Error) -> actix_web::Error {
     error!("wrapped: {}", err);
     ErrorInternalServerError("")
 }
 
-fn fits(value: &str, max: usize) -> bool {
+pub(crate) fn fits(value: &str, max: usize) -> bool {
     value.chars().count() <= max && !value.chars().any(char::is_control)
 }
 

@@ -14,10 +14,19 @@ async fn restore_link() -> impl Responder {
 }
 
 #[get("/wrapped/{key}")]
-async fn wrapped() -> impl Responder {
+async fn wrapped(req: HttpRequest) -> impl Responder {
+    let phone = req
+        .query_string()
+        .split('&')
+        .any(|pair| pair.starts_with("room="));
+
     HttpResponse::Ok()
         .content_type("text/html; charset=utf-8")
-        .body(include_str!("../templates/wrapped.html"))
+        .body(if phone {
+            include_str!("../templates/wrapped_room.html")
+        } else {
+            include_str!("../templates/wrapped.html")
+        })
 }
 
 #[get("/wrapped/{key}/admin/{admin_token}")]
