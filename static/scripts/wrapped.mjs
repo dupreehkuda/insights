@@ -364,7 +364,8 @@ const kinds = {
         if (!sets.has(page)) story.people.forEach(([name, list], n) => {
             const row = el("div", name === story.hit ? "hit" : "");
             row.style.setProperty("--n", n);
-            row.append(el("span", "", name), ...list.map((title) => el("i", "", title)), el("b", "", list.length));
+            row.append(el("span", "", name), ...list.map((title) => el("i", "", title)));
+            row.firstChild.append(el("b", "", list.length));
             box.append(row);
         });
         page.append(box);
