@@ -310,9 +310,19 @@ const kinds = {
         list.style.setProperty("--to", `${box.clientHeight - list.offsetHeight - 12}px`);
     },
     ring(page, story) {
-        const box = scene(page, "ring", { count: Number(story.big), title: story.text.match(/«(.+?)»/)?.[1] || "" }) || el("div", "ring");
+        const title = story.text.match(/«(.+?)»/)?.[1] || "";
+        const tell = (lit) => {
+            const node = page.querySelector(".num");
+            if (node && node.textContent !== String(lit)) node.textContent = lit;
+        };
+        const box = scene(page, "ring", { count: Number(story.big), title, author: content.books.find((book) => book.title === title)?.author, shelf: content.books.filter((book) => book.title !== title).slice(3, 5).map((book) => book.title), wide: innerWidth > innerHeight && page.clientWidth / (page.clientWidth - parseFloat(getComputedStyle(page).paddingLeft) - parseFloat(getComputedStyle(page).paddingRight)), tell }) || el("div", "ring");
         page.append(box);
         num(page, story.big, .18);
+        if (sets.has(page)) {
+            const big = page.querySelector(".num");
+            delete big.dataset.count;
+            if (innerWidth > innerHeight) big.style.fontSize = `${Math.min(parseFloat(big.style.fontSize), innerHeight * .26)}px`;
+        }
         page.append(el("p", "note", story.text));
         if (sets.has(page)) return;
         const disc = view(box, story);
