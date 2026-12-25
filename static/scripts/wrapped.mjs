@@ -1,5 +1,6 @@
 import { beatOf, el, lasts, load, plural, questions, resolve } from "./wrapped-core.mjs";
 import { cue } from "./wrapped-settings.mjs";
+import { soundtrack } from "./wrapped-sound.mjs";
 
 const root = document.documentElement;
 const bars = document.getElementById("bars");
@@ -829,11 +830,7 @@ function go(step, from) {
 }
 
 function player(loud) {
-    const track = new Audio(media(content.music));
-    track.loop = true;
-    track.muted = !loud;
-    track.play().catch(() => {});
-    return { hold: (on) => (on ? track.pause() : track.play().catch(() => {})), mute: (on) => { track.muted = on; } };
+    return soundtrack(content.music, media, loud);
 }
 
 function begin(box, loud) {
