@@ -1,5 +1,6 @@
-import { beatOf, el, lasts, load, plural, questions, resolve } from "./wrapped-core.mjs";
-import { cue } from "./wrapped-settings.mjs";
+import { beatOf, crowd, el, lasts, load, plural, questions, resolve } from "./wrapped-core.mjs";
+import { desk } from "./wrapped-host.mjs";
+import { cue, setting, settings } from "./wrapped-settings.mjs";
 
 const root = document.documentElement;
 const bars = document.getElementById("bars");
@@ -46,9 +47,13 @@ const sets = new Map();
 const queue = new Map();
 const told = new Set();
 const score = { hit: 0, all: 0 };
+const room = desk(key);
+const holds = new Map();
 const notice = el("p", "notice");
 let sending = false;
 let started = !timed;
+let entering = false;
+let crowned = false;
 let gliding = 0;
 let sliding = false;
 let muted = false;
@@ -550,11 +555,113 @@ function burst(node) {
     }
 }
 
+function ticket() {
+    const card = el("figure", "pass");
+    card.append(room.qr(), el("strong", "", room.code), el("span", "", room.address()));
+    return card;
+}
+
 function quiz(page, story) {
     const { ask, options, right, quote } = story.guess;
+    const id = String(deck.indexOf(story));
+    const keys = options.flatMap((option, k) => (right.includes(option) ? [k] : []));
     const card = el("div", "quiz");
     const picks = el("div", `choices${options.some((one) => one.length > 6) ? " long" : ""}`);
     const say = el("p", "say");
+    const hint = el("p", "hint", "Выберите вариант. Правильный ответ покажем сразу после.");
+    const live = el("div", "crowd");
+    const clock = el("b", "clock");
+    const seats = el("div", "seats");
+    const count = el("span", "count");
+    const show = el("button", "again", "Показать ответ");
+    const polls = el("div", "polls");
+    let asked = false;
+    let closing = false;
+    let full = false;
+    let seen = 0;
+    let last = -1;
+    let timer = 0;
+
+    const tell = (own, view) => {
+        const tally = view?.ask?.id === id && view.ask.tally;
+        const all = tally ? crowd(tally, keys) : { votes: 0 };
+        const solo = !all.votes && own != null;
+        const hit = all.votes ? all.hit : solo && keys.includes(own);
+        if (told.has(story)) return;
+        told.add(story);
+        clearInterval(timer);
+        room.pace(false);
+        if (solo) {
+            score.all++;
+            score.hit += hit;
+            picks.children[own].classList.add("own");
+            navigator.vibrate?.(15);
+        }
+        setTimeout(() => {
+            [...picks.children].forEach((one, k) => {
+                one.classList.toggle("true", keys.includes(k));
+                if (!all.votes) return;
+                one.style.setProperty("--v", tally[k] / Math.max(...tally));
+                one.append(el("i", "share"), el("b", "tally", tally[k]));
+            });
+            card.classList.add("told");
+            card.classList.toggle("polled", !!all.votes);
+            say.textContent = all.hit ? `Зал угадал: ${all.hits} из ${all.votes}` : all.hits ? `Угадали ${all.hits} из ${all.votes}` : all.votes ? "Никто не угадал" : !solo ? "Никто не ответил. Смотрите" : hit ? "Точно!" : "Мимо. Смотрите";
+            if (all.votes) hint.textContent = view.ask.fast ? `Быстрее всех — ${view.ask.fast[0]}: ${(view.ask.fast[1] / 1000).toFixed(1).replace(".", ",")} с` : "";
+            if (hit) burst(picks.children[solo ? own : keys[0]]);
+            for (; seen < all.votes; seen++) cue("vote");
+            cue("reveal", { hit });
+        }, 500);
+        setTimeout(() => {
+            card.classList.add("gone");
+            setTimeout(() => card.remove(), 900);
+            if (pages[at] !== page) return;
+            root.classList.remove("held");
+            start(at);
+        }, all.votes ? 6500 : 2300);
+    };
+    const close = async (own) => {
+        if (closing || told.has(story)) return;
+        closing = true;
+        tell(own, await room.reveal(id, keys) || room.state);
+    };
+    const tick = () => {
+        const now = room.state?.ask;
+        if (pages[at] !== page || !card.isConnected || told.has(story)) return clearInterval(timer);
+        if (now?.id !== id || closing) return;
+        const left = Math.ceil(room.left() / 1000);
+        const active = Math.max(room.state.active, now.answered);
+        clock.textContent = left;
+        live.style.setProperty("--left", room.left() / now.total);
+        live.classList.toggle("hurry", left <= 5);
+        count.textContent = left || now.answered ? `Ответили ${now.answered} из ${active}` : "Никто не ответил — выберите вариант на экране";
+        while (seats.children.length < active) seats.append(el("i"));
+        while (seats.children.length > active) seats.lastChild.remove();
+        [...seats.children].forEach((seat, k) => seat.classList.toggle("sat", k < now.answered));
+        card.classList.toggle("voted", now.answered > 0);
+        for (; seen < now.answered; seen++) cue("vote");
+        if (left !== last && left > 0 && left <= 5) cue("tick");
+        last = left;
+        if (now.answered && (!left || now.answered >= active) && !full) {
+            full = true;
+            setTimeout(close, left ? 800 : 0);
+        }
+    };
+    const open = async () => {
+        cue("ask");
+        if (!room.on() || told.has(story)) return;
+        const view = await room.ask(id, { text: ask, quote, options }, quote ? 30 : 20);
+        asked = !!view;
+        if (told.has(story)) return void (asked && room.reveal(id, keys));
+        if (!view?.players.length) return;
+        if (!card.classList.contains("phones")) card.append(ticket());
+        card.classList.add("phones");
+        room.pace(true);
+        clearInterval(timer);
+        timer = setInterval(tick, 200);
+        tick();
+    };
+
     band(card, "угадайте");
     card.append(el("p", "tag", "Вопрос залу"));
     page.append(card);
@@ -565,30 +672,61 @@ function quiz(page, story) {
         pick.type = "button";
         pick.style.setProperty("--n", k);
         pick.addEventListener("click", () => {
-            const hit = right.includes(option);
-            if (told.has(story)) return;
-            told.add(story);
-            score.all++;
-            score.hit += hit;
-            pick.classList.add("own");
-            navigator.vibrate?.(15);
-            setTimeout(() => {
-                for (const one of picks.children) one.classList.toggle("true", right.includes(one.textContent));
-                card.classList.add("told");
-                say.textContent = hit ? "Точно!" : "Мимо. Смотрите";
-                if (hit) burst(pick);
-            }, 500);
-            setTimeout(() => {
-                card.classList.add("gone");
-                setTimeout(() => card.remove(), 900);
-                if (pages[at] !== page) return;
-                root.classList.remove("held");
-                start(at);
-            }, 2300);
+            if (card.classList.contains("phones")) return void (room.state?.ask?.answered || close(k));
+            tell(k);
+            if (asked) room.reveal(id, keys);
         });
         picks.append(pick);
     });
-    card.append(picks, say, el("p", "hint", "Выберите вариант. Правильный ответ покажем сразу после."));
+    show.type = "button";
+    show.addEventListener("click", () => close());
+    polls.append(seats, count);
+    live.append(clock, polls, show);
+    card.append(picks, live, say, hint);
+    holds.set(story, { open, close: () => close(), live: () => card.classList.contains("phones") && !told.has(story) });
+}
+
+function crown(page, story) {
+    const card = holds.get(story)?.card || el("div", "podium");
+    const close = () => {
+        if (crowned) return;
+        crowned = true;
+        card.classList.add("gone");
+        setTimeout(() => card.remove(), 900);
+        if (pages[at] !== page) return;
+        root.classList.remove("held");
+        start(at);
+    };
+    const open = async () => {
+        if (card.isConnected) return;
+        const view = await room.finish() || room.state;
+        const steps = el("div", "steps");
+        const rest = el("ol", "rest");
+        const next = el("button", "again", "Дальше");
+        if (card.isConnected || crowned) return;
+        card.replaceChildren();
+        band(card, "викторина");
+        page.append(card);
+        wall(card, "Знатоки клуба", .13);
+        view.players.forEach((one, k) => {
+            const points = `${one.score} из ${view.done.length}`;
+            const row = el(k < 3 ? "div" : "li", k < 3 ? "step" : "");
+            const block = k < 3 ? el("i") : row;
+            row.style.setProperty("--n", k - 3);
+            if (k < 3) row.append(el("span", "", one.name), block);
+            block.append(el("b", "", k + 1), el("em", "", points));
+            if (k >= 3) row.insertBefore(el("span", "", one.name), row.lastChild);
+            (k < 3 ? steps : rest).append(row);
+        });
+        next.type = "button";
+        next.addEventListener("click", close);
+        card.append(steps, rest, next);
+        setTimeout(() => card.isConnected && burst(steps.firstChild), 3300);
+        cue("podium");
+    };
+    if (crowned || !room.on() || !room.state?.players.length || !room.state.done.length) return null;
+    holds.set(story, { card, open, close, live: () => card.isConnected });
+    return holds.get(story);
 }
 
 function prepare(n) {
@@ -767,8 +905,9 @@ function start(n) {
     for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(deck[n]));
     pages[n].querySelector("video")?.play().catch(() => {});
     if (!tally) return;
-    tally.hidden = !score.all;
-    tally.textContent = `Угадано ${score.hit} из ${score.all}`;
+    const best = crowned && room.state.players[0];
+    tally.hidden = !score.all && !best;
+    tally.textContent = best ? `Первое место — ${best.name}: ${best.score} из ${room.state.done.length}` : `Угадано ${score.hit} из ${score.all}`;
 }
 
 function activate(n) {
@@ -781,10 +920,12 @@ function activate(n) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
         root.style.setProperty("--time", `${lasts(story)}s`);
         old?.classList.remove("asking");
-        root.classList.toggle("held", !!story.guess && !told.has(story));
-        if (story.guess && !told.has(story)) {
+        const hold = story.guess && !told.has(story) ? holds.get(story) : n === deck.length - 1 ? crown(pages[n], story) : null;
+        root.classList.toggle("held", !!hold);
+        if (hold) {
             pages[n].classList.add("asking");
             stage?.show(undefined, pages[n]);
+            hold.open();
         } else {
             start(n);
         }
@@ -836,21 +977,132 @@ function player(loud) {
     return { hold: (on) => (on ? track.pause() : track.play().catch(() => {})), mute: (on) => { track.muted = on; } };
 }
 
-function begin(box, loud) {
-    const toggle = art("", `<button class="sound" type="button" aria-label="Звук" aria-pressed="${loud}"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.500 8.500a5 5 0 0 1 0 7"/><path class="no" d="M16 9l5 6M21 9l-5 6"/></svg></button>`).firstElementChild;
-    sound = content.music ? player(loud) : null;
-    muted = !loud;
-    started = true;
-    stage?.wake();
-    toggle.addEventListener("click", () => {
-        muted = !muted;
-        sound?.mute(muted);
-        toggle.setAttribute("aria-pressed", String(!muted));
+function peek() {
+    const veil = el("div", "peek");
+    if (!room.on() || document.querySelector(".peek")) return;
+    veil.append(ticket(), el("p", "", "Наведите камеру на код или откройте адрес и введите имя"));
+    veil.addEventListener("click", () => veil.remove());
+    document.body.append(veil);
+}
+
+function gear() {
+    const box = el("div", "gear");
+    const knob = art("", `<button class="cog" type="button" aria-label="Настройки" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.6"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>`).firstElementChild;
+    const panel = el("div", "prefs");
+    const flip = (label, on, act) => {
+        const row = el("button", "flip", label);
+        row.type = "button";
+        row.setAttribute("role", "switch");
+        row.setAttribute("aria-checked", String(on));
+        row.append(el("i"));
+        row.addEventListener("click", () => {
+            act(!on);
+            draw();
+        });
+        return row;
+    };
+    const draw = () => {
+        const now = settings();
+        const more = el("button", "flip", `Показать QR · ${room.code}`);
+        panel.replaceChildren(
+            flip("Звук", now.sound, (on) => {
+                setting("sound", on);
+                muted = !on;
+                sound?.mute(muted);
+            }),
+            flip("Голосование с телефонов", now.room, (on) => {
+                setting("room", on);
+                if (on && started && !room.alive) room.open().then((ok) => ok && (draw(), peek()));
+            }),
+        );
+        more.type = "button";
+        more.addEventListener("click", () => {
+            shut();
+            peek();
+        });
+        if (room.on()) panel.append(more);
+    };
+    const shut = () => {
+        panel.hidden = true;
+        knob.setAttribute("aria-expanded", "false");
+    };
+    panel.hidden = true;
+    knob.addEventListener("click", () => {
+        if (!panel.hidden) return shut();
+        draw();
+        panel.hidden = false;
+        knob.setAttribute("aria-expanded", "true");
     });
+    document.addEventListener("pointerdown", (e) => box.contains(e.target) || shut());
+    document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        shut();
+        document.querySelector(".peek")?.remove();
+    });
+    box.append(panel, knob);
+    return box;
+}
+
+function launch(box) {
+    if (started) return;
+    started = true;
     box.classList.add("off");
     setTimeout(() => box.remove(), 900);
-    if (sound) document.body.append(toggle);
+    deck.forEach((story, n) => room.state?.done.includes(String(n)) && told.add(story));
+    room.pace(false);
     locate();
+}
+
+function lobby(box) {
+    const hall = el("div", "hall");
+    const head = el("p", "joined");
+    const crew = el("div", "crew");
+    const go = el("button", "again", "Начать");
+    const anew = el("button", "quiet", "Начать новую игру");
+    const enter = (e) => e.key === "Enter" && leave();
+    const draw = (view) => {
+        view.players.forEach((one, k) => {
+            const chip = crew.children[k] || crew.appendChild(el("b"));
+            chip.textContent = one.name;
+            chip.style.setProperty("--r", `${k * 37 % 9 - 4}deg`);
+        });
+        while (crew.children.length > view.players.length) crew.lastChild.remove();
+        head.textContent = view.players.length ? `В игре ${view.players.length}` : "Ждём первого игрока";
+        anew.hidden = !view.done.length;
+    };
+    const fill = () => {
+        box.querySelector(".pass")?.remove();
+        box.insertBefore(ticket(), hall);
+        draw(room.state);
+    };
+    const quit = room.watch(draw);
+    const leave = () => {
+        document.removeEventListener("keydown", enter);
+        quit();
+        launch(box);
+    };
+    for (const node of [...box.children]) if (!node.matches(".stage, .band")) node.remove();
+    box.classList.add("lobby");
+    box.append(hall);
+    fill();
+    wall(hall, "Доставайте телефоны", .26, "h1");
+    go.type = anew.type = "button";
+    go.addEventListener("click", leave);
+    anew.addEventListener("click", () => room.open(true).then((ok) => ok && fill()));
+    hall.append(el("p", "text", "Наведите камеру на код. Вопросы придут на телефон — отвечать будет весь зал."), head, crew, go, anew);
+    document.addEventListener("keydown", enter);
+    room.pace(true);
+}
+
+function begin(box, loud) {
+    if (entering) return;
+    entering = true;
+    sound = content.music ? player(loud) : null;
+    muted = !loud;
+    setting("sound", loud);
+    stage?.wake();
+    if (!settings().room || innerWidth < 640) return launch(box);
+    Promise.race([room.open(), new Promise((done) => setTimeout(done, 2500))]).then((ok) => (ok ? lobby(box) : launch(box)));
 }
 
 function invite() {
@@ -866,6 +1118,7 @@ function invite() {
     if (content.credit) box.append(el("p", "credit", content.credit));
     scene(box, "swarm", { kind: "books", books: content.books }, true);
     stage?.show(sets.get(box), box);
+    document.body.append(gear());
 }
 
 function pause(on) {
@@ -917,6 +1170,10 @@ document.addEventListener("keydown", (e) => {
         go(-1);
     }
     if (/^[1-4]$/.test(e.key)) pages[at]?.querySelectorAll(".quiz:not(.told) .choice")[e.key - 1]?.click();
+    if ([" ", "Enter"].includes(e.key) && holds.get(deck[at])?.live()) {
+        e.preventDefault();
+        return holds.get(deck[at]).close();
+    }
     if (e.key === " " && timed) {
         e.preventDefault();
         pause(!root.classList.contains("paused"));

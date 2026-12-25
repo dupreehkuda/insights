@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fillIn, lasts, plural, questions, resolve, tally } from "../static/scripts/wrapped-core.mjs";
+import { crowd, fillIn, lasts, plural, questions, resolve, tally } from "../static/scripts/wrapped-core.mjs";
 
 const stats = { insights: 173, chars: 36905, hours: Array.from({ length: 24 }, (_, hour) => hour === 19 ? 77 : 1) };
 
@@ -93,4 +93,11 @@ test("offers heroes from the books of the year and falls back to free text witho
     assert.deepEqual(pick(questions({ books }, [])).casts, [books[0]]);
     assert.equal(pick(questions({ books }, [])).hint, undefined);
     assert.equal(pick(questions({ books: [books[1]] }, [])).hint, "Из любой книги");
+});
+
+test("calls the room right when a right option leads the vote", () => {
+    assert.deepEqual(crowd([1, 5, 2, 0], [1]), { votes: 8, hits: 5, hit: true });
+    assert.deepEqual(crowd([4, 3, 0, 0], [1]), { votes: 7, hits: 3, hit: false });
+    assert.deepEqual(crowd([3, 3, 1, 0], [1, 2]), { votes: 7, hits: 4, hit: true });
+    assert.deepEqual(crowd([0, 0, 0, 0], [2]), { votes: 0, hits: 0, hit: false });
 });
