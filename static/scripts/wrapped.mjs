@@ -338,16 +338,14 @@ const kinds = {
                 box.append(row);
             });
         } else if (!sets.has(page)) {
-            for (const [title, times] of story.notes) {
-                for (let k = 0; k < times; k++) {
-                    const cell = el("span", `cell${title === story.hit ? " hit" : ""}`, story.chart ? "" : title);
-                    cell.style.setProperty("--n", box.children.length);
-                    box.append(cell);
-                }
+            for (const [title, times] of [...votes].sort((a, b) => b[1] - a[1])) {
+                const cell = el("span", `cell${title === story.hit ? " hit" : ""}`, title);
+                if (times > 1) cell.append(el("b", "", `×${times}`));
+                cell.style.setProperty("--n", box.children.length);
+                box.append(cell);
             }
         }
         page.append(box);
-        if (story.chart === "units") page.append(el("p", "pick rise", `«${story.hit}»`));
         num(page, story.big, .15);
         page.append(el("p", "note", story.text));
     },
