@@ -26,7 +26,6 @@ export function questions(content, people) {
     const casts = content.books.filter((book) => book.heroes);
     return [
         { id: "bestClub", title: "Любимая книга клуба за год", books },
-        { id: "bestEver", title: "Любимая книга вообще за год", hint: "Автор и название" },
         { id: "worst", title: "Какая книга разочаровала, взбесила или не зашла", books },
         { id: "hero", title: "Любимый герой", ...(casts.length ? { casts } : { hint: "Из любой книги" }) },
         { id: "hardest", title: "На каком обсуждении было сложнее всего", books },
