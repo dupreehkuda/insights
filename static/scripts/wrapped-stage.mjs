@@ -451,97 +451,38 @@ const sets = {
         };
     },
 
-    notes({ chart, notes, hit }, tone) {
+    notes({ chart, notes, hit, label }, tone) {
+        if (chart !== "rank") return lot({ notes, hit, label }, tone);
         const scene = base(tone, { reach: 4 });
-        const white = new T.Color("#fff");
-        const dim = new T.Color(tone.field).lerp(white, dark(tone.field) ? .3 : .5);
-        const pop = tone.accent === tone.paper ? tone.type : tone.accent;
-        const pale = dark(pop) ? tone.paper : tone.ink;
-        if (chart === "rank") {
-            const votes = new Map();
-            for (const [title, times] of notes) votes.set(title, (votes.get(title) || 0) + times);
-            const order = [...votes].sort((a, b) => b[1] - a[1]);
-            const most = order[0][1];
-            const step = Math.min(.86, 3.6 / most);
-            const list = [];
-            order.forEach(([title, times], row) => {
-                const z = (row - (order.length - 1) / 2) * 1.32;
-                const lean = z * .036;
-                const label = flat(decal(4.1, .5, words(title, tone.type, prose, 820, 100, 58)), lean, .01, z - .64);
-                const total = flat(decal(.5, .5, words(String(times), tone.type, caps, 100, 100, 84)), lean - 2.05 + times * step + .36, .01, z + .2);
-                scene.add(label, total);
-                list.push([label, row * .2, null], [total, row * .2 + times * .13 + .5, null]);
-                for (let k = 0; k < times; k++) {
-                    const block = chunk(step - .07, .26, .5, title === hit ? tone.accent : tone.type);
-                    block.position.set(lean - 2.05 + step * (k + .5), .13, z + .2);
-                    scene.add(block);
-                    list.push([block, row * .2 + k * .13 + .3, block.position.y]);
-                }
-            });
-            return {
-                scene, frame: [4.9, order.length * 1.06 + .4], at: [0, 0, -.15], view: [0, 1, .7],
-                update(t) {
-                    for (const [mesh, from, y] of list) {
-                        const k = (t - from) / .9;
-                        mesh.visible = k > 0;
-                        if (y == null) mesh.material.opacity = clamp(k * 1.6);
-                        else mesh.position.y = y + (1 - land(k)) * 2.2 + Math.max(0, Math.sin(t * 2.2 - from * 3)) ** 10 * .16 * clamp(k - 1);
-                    }
-                },
-            };
-        }
-        const cells = notes.flatMap(([title, times]) => Array(times).fill(title));
-        if (chart === "units") {
-            const cols = 3;
-            const rows = Math.ceil(cells.length / cols);
-            const list = cells.map((title, n) => {
-                const shape = new T.BoxGeometry(1.08, .016, .8, 2, 1, 1);
-                const spots = shape.attributes.position;
-                for (let k = 0; k < spots.count; k++) spots.setY(k, spots.getY(k) + .22 * (1 - Math.abs(spots.getX(k)) / .54));
-                shape.computeVertexNormals();
-                const mesh = cast(new T.Mesh(shape, solid(tone.paper, .88)));
-                mesh.userData = { x: (n % cols - (cols - 1) / 2) * 1.36 + (rand(n) - .5) * .12, z: (Math.floor(n / cols) - (rows - 1) / 2) * 1.3 + (rand(n + 3) - .5) * .1, turn: (rand(n + 7) - .5) * .5, hit: title === hit };
-                scene.add(mesh);
-                return mesh;
-            });
-            return {
-                scene, frame: [4.2, rows * 1.02 + .5], at: [0, .1, 0], view: [.14, 1, .74],
-                update(t) {
-                    list.forEach((mesh, n) => {
-                        const { x, z, turn, hit: won } = mesh.userData;
-                        const k = (t - n * .07) / 1;
-                        const f = sway((t - 2.4) / 1.1);
-                        mesh.visible = k > 0;
-                        mesh.position.set(x, .01 + (1 - land(k)) * 2.4 + (won ? Math.sin(f * Math.PI) * .9 + f * (.3 + Math.sin(t * 2) * .08) : 0), z);
-                        mesh.rotation.set(0, turn + (1 - out(k)) * 2 + (won ? f * Math.PI * 2 + Math.max(t - 3.5, 0) * .7 : 0), Math.sin(t * 1.5 + n * .9) * .07 * clamp(k - 1));
-                        mesh.material.color.set(tone.paper).lerp(new T.Color(won ? pop : tone.paper).multiply(won ? white : dim), f);
-                    });
-                },
-            };
-        }
-        const rows = Math.ceil(cells.length / 2);
-        let turn = 0;
-        const list = cells.map((title, n) => {
-            const won = title === hit;
-            const top = new T.MeshStandardMaterial({ map: slipMap(title, tone.paper, tone.ink, 760, 250), roughness: .88 });
-            const under = won ? new T.MeshStandardMaterial({ map: slipMap(title, pop, pale, 760, 250), roughness: .88 }) : null;
-            const mesh = sheet(1.9, .62, top, under);
-            mesh.userData = { x: (n % 2 - .5) * 2.06 + (rand(n) - .5) * .1, z: (Math.floor(n / 2) - (rows - 1) / 2) * .84 + (rand(n + 3) - .5) * .08, turn: (rand(n + 7) - .5) * .2, won, order: won ? turn++ : 0 };
-            scene.add(mesh);
-            return mesh;
+        const votes = new Map();
+        for (const [title, times] of notes) votes.set(title, (votes.get(title) || 0) + times);
+        const order = [...votes].sort((a, b) => b[1] - a[1]);
+        const most = order[0][1];
+        const step = Math.min(.86, 3.6 / most);
+        const list = [];
+        order.forEach(([title, times], row) => {
+            const z = (row - (order.length - 1) / 2) * 1.32;
+            const lean = z * .036;
+            const label = flat(decal(4.1, .5, words(title, tone.type, prose, 820, 100, 58)), lean, .01, z - .64);
+            const total = flat(decal(.5, .5, words(String(times), tone.type, caps, 100, 100, 84)), lean - 2.05 + times * step + .36, .01, z + .2);
+            scene.add(label, total);
+            list.push([label, row * .2, null], [total, row * .2 + times * .13 + .5, null]);
+            for (let k = 0; k < times; k++) {
+                const block = chunk(step - .07, .26, .5, title === hit ? tone.accent : tone.type);
+                block.position.set(lean - 2.05 + step * (k + .5), .13, z + .2);
+                scene.add(block);
+                list.push([block, row * .2 + k * .13 + .3, block.position.y]);
+            }
         });
         return {
-            scene, frame: [4.4, rows * .74 + .5], at: [0, 0, 0], view: [.1, 1, .7],
+            scene, frame: [4.9, order.length * 1.06 + .4], at: [0, 0, -.15], view: [0, 1, .7],
             update(t) {
-                list.forEach((mesh, n) => {
-                    const { x, z, turn: yaw, won, order } = mesh.userData;
-                    const k = (t - n * .1) / 1.1;
-                    const f = won ? sway((t - 2.4 - order * .14) / .9) : clamp((t - 2.4) / .9);
+                for (const [mesh, from, y] of list) {
+                    const k = (t - from) / .9;
                     mesh.visible = k > 0;
-                    mesh.position.set(x, .03 + (1 - land(k)) * 2.6 + (won ? Math.sin(f * Math.PI) * .55 + f * (.08 + Math.sin(t * 1.6 + n) * .03) : 0) + (Math.sin(t * 1.2 + n * 1.7) + 1) * .012, z);
-                    mesh.rotation.set(won ? f * Math.PI : 0, yaw + (1 - out(k)) * 1.4, Math.sin(t * 1.3 + n * 1.7) * .03 * clamp(k - 1));
-                    if (!won) mesh.material[2].color.copy(white).lerp(dim, f);
-                });
+                    if (y == null) mesh.material.opacity = clamp(k * 1.6);
+                    else mesh.position.y = y + (1 - land(k)) * 2.2 + Math.max(0, Math.sin(t * 2.2 - from * 3)) ** 10 * .16 * clamp(k - 1);
+                }
             },
         };
     },
@@ -1092,6 +1033,347 @@ sets.swarm = ({ kind, books }, tone) => {
         },
     };
 };
+
+const fibre = paint(256, 256, (g, w, h) => {
+    g.fillStyle = "#808080";
+    g.fillRect(0, 0, w, h);
+    for (let n = 0; n < 2600; n++) {
+        const [x, y, turn, long] = [rand(n + .4) * w, rand(n + .6) * h, rand(n + .8) * 7, 3 + rand(n + .9) * 9];
+        g.strokeStyle = `rgba(${rand(n) < .5 ? "0, 0, 0" : "255, 255, 255"}, ${.05 + rand(n + .2) * .1})`;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + Math.cos(turn) * long, y + Math.sin(turn) * long);
+        g.stroke();
+    }
+});
+fibre.wrapS = fibre.wrapT = T.RepeatWrapping;
+fibre.repeat.set(3, 1.6);
+fibre.colorSpace = T.NoColorSpace;
+
+const blot = paint(128, 128, (g, w, h) => {
+    g.shadowColor = "#000";
+    g.shadowBlur = 22;
+    g.shadowOffsetX = w * 2;
+    g.fillRect(-w * 2 + 30, 34, w - 60, h - 68);
+});
+
+function noteMap(title, fill, ink, label, seed) {
+    const text = { mid: label ? .58 : .5 };
+    const map = paint(800, 414, (g, w, h) => {
+        g.fillStyle = fill;
+        g.fillRect(0, 0, w, h);
+        for (let n = 0; n < 8; n++) {
+            const [x, y, r] = [rand(seed * 9 + n) * w, rand(seed * 9 + n + .5) * h, 120 + rand(seed * 9 + n + .7) * 200];
+            const tint = n % 2 ? "255, 255, 255" : "90, 60, 30";
+            const fade = g.createRadialGradient(x, y, 0, x, y, r);
+            fade.addColorStop(0, `rgba(${tint}, .07)`);
+            fade.addColorStop(1, `rgba(${tint}, 0)`);
+            g.fillStyle = fade;
+            g.fillRect(0, 0, w, h);
+        }
+        grain(g, w, h);
+        for (const [x0, y0, x1, y1] of [[0, 0, 26, 0], [w, 0, w - 26, 0], [0, 0, 0, 22], [0, h, 0, h - 22]]) {
+            const fade = g.createLinearGradient(x0, y0, x1, y1);
+            fade.addColorStop(0, "rgba(70, 45, 20, .16)");
+            fade.addColorStop(1, "rgba(70, 45, 20, 0)");
+            g.fillStyle = fade;
+            g.fillRect(0, 0, w, h);
+        }
+        for (const [from, to, power] of [[w / 2 - 60, w / 2, .13], [w / 2 + 50, w / 2, -.2]]) {
+            const fade = g.createLinearGradient(from, 0, to, 0);
+            const tint = power > 0 ? "60, 40, 20" : "255, 255, 255";
+            fade.addColorStop(0, `rgba(${tint}, 0)`);
+            fade.addColorStop(1, `rgba(${tint}, ${Math.abs(power)})`);
+            g.fillStyle = fade;
+            g.fillRect(Math.min(from, to), 0, Math.abs(to - from), h);
+        }
+        g.fillStyle = ink;
+        if (label) {
+            g.globalAlpha = .62;
+            write(g, label.toUpperCase(), { font: caps, size: h * .1, room: w * .6, tall: h * .12, x: w * .065, y: h * .085 });
+            g.fillRect(w * .065, h * .215, w * .87, 2);
+            g.globalAlpha = 1;
+        }
+        let [size, rows, room] = [h * .235, [], w * .78];
+        for (; size > 20; size *= .94) {
+            g.font = prose.replace("$", size);
+            rows = wrap(g, title, room);
+            if (rows.length * size * 1.16 <= h * (label ? .6 : .8) && rows.every((row) => g.measureText(row).width <= room)) break;
+        }
+        while (room > w * .3 && wrap(g, title, room * .95).length === rows.length) room *= .95;
+        rows = wrap(g, title, room);
+        g.textAlign = "center";
+        g.textBaseline = "alphabetic";
+        rows.forEach((row, n) => g.fillText(row, w / 2, h * text.mid + g.measureText("Н").actualBoundingBoxAscent / 2 + (n - (rows.length - 1) / 2) * size * 1.16));
+        Object.assign(text, { wide: Math.max(...rows.map((row) => g.measureText(row).width)) / w, tall: rows.length * size * 1.16 / h });
+    });
+    map.userData = text;
+    return map;
+}
+
+function slip(w, d, top, back, seed) {
+    const shape = new T.BoxGeometry(w, .012, d, 14, 1, 6);
+    const spots = shape.attributes.position;
+    const edge = solid("#e4dbc6", .9);
+    const fold = .03 + rand(seed + .1) * .03;
+    const curl = .05 + rand(seed + .2) * .1;
+    const [cx, cz] = [rand(seed + .3) < .5 ? -1 : 1, rand(seed + .4) < .5 ? -1 : 1];
+    const [skew, taper] = [(rand(seed + .5) - .5) * .05, (rand(seed + .6) - .5) * .05];
+    for (let n = 0; n < spots.count; n++) {
+        const x = spots.getX(n) / (w / 2);
+        const z = spots.getZ(n) / (d / 2);
+        spots.setXYZ(n, spots.getX(n) + z * skew, spots.getY(n) + fold * Math.abs(x) + .01 * Math.abs(z) + curl * Math.max(0, x * cx) ** 3 * Math.max(0, z * cz) ** 2, spots.getZ(n) * (1 + taper * x));
+    }
+    shape.computeVertexNormals();
+    return cast(new T.Mesh(shape, [edge, edge, top, back, edge, edge]));
+}
+
+function inked(map, trace) {
+    const board = map.image;
+    const g = board.getContext("2d");
+    const clean = document.createElement("canvas");
+    let drawn = 0;
+    clean.width = board.width;
+    clean.height = board.height;
+    clean.getContext("2d").drawImage(board, 0, 0);
+    return (k) => {
+        const step = Math.round(clamp(k) * 36);
+        if (step === drawn) return;
+        drawn = step;
+        g.drawImage(clean, 0, 0);
+        if (step) trace(g, board.width, board.height, step / 36);
+        map.needsUpdate = true;
+    };
+}
+
+function lot({ notes, hit, label }, tone) {
+    const night = dark(tone.field);
+    const scene = base(tone, { reach: 7, shade: night ? .2 : .34 });
+    const [w, d] = [1.62, .84];
+    const [px, pz, gap] = [w * 1.07, d * 1.13, .6];
+    const votes = new Map();
+    for (const [title, times] of notes) votes.set(title, (votes.get(title) || 0) + times);
+    const packs = [...votes].sort((a, b) => b[1] - a[1]);
+    const tints = [tone.hue, tone.ink, tone.sea].filter((color) => color !== tone.field);
+    const blank = packs[0][1] < 2 ? tints[0] : tone.field === tone.paper ? "#fffaf0" : tone.paper;
+    const field = new T.Color(tone.field);
+    const patch = new T.PlaneGeometry(w * 1.3, d * 1.5);
+    const list = [];
+    const tags = [];
+    const bump = (x) => Math.sin(Math.PI * clamp(x)) ** 2;
+    const pen = (g, points, k, wide) => {
+        g.strokeStyle = tone.jam;
+        g.lineCap = "round";
+        for (let n = 1; n < Math.max(2, Math.ceil(points.length * k)); n++) {
+            g.lineWidth = wide * (.5 + .5 * Math.sin(Math.PI * Math.min(n / points.length * 1.12 + .12, 1)) ** .5);
+            g.beginPath();
+            g.moveTo(...points[n - 1]);
+            g.lineTo(...points[n]);
+            g.stroke();
+        }
+    };
+    packs.forEach(([title, times], pack) => {
+        const fill = times > 1 ? tints[pack % tints.length] : blank;
+        const print = (seed) => noteMap(title, fill, dark(fill) ? tone.paper : tone.ink, label, seed);
+        let same = null;
+        for (let k = 0; k < times; k++) {
+            const n = list.length;
+            const map = k < times - 1 ? same ||= print(n + 1) : print(n + 1);
+            const top = new T.MeshStandardMaterial({ map, bumpMap: fibre, bumpScale: .5, roughness: .92 });
+            const mesh = slip(w, d, top, solid(fill, .95), n + 1);
+            const shade = flat(new T.Mesh(patch, new T.MeshBasicMaterial({ map: blot, color: 0, transparent: true, depthWrite: false })), 0, .004, 0);
+            scene.add(mesh, shade);
+            list.push({ mesh, shade, top, map, pack, n, pale: !dark(fill), won: title === hit && k === times - 1, from: n * .07, side: n % 2 ? 1 : -1, x: 0, y: 0, z: 0, yaw: 0, turn: 0 });
+        }
+        if (times > 1) {
+            const tag = cast(flat(new T.Mesh(new T.CircleGeometry(.33, 48), new T.MeshStandardMaterial({ roughness: .8, map: paint(256, 256, (g, cw) => {
+                g.fillStyle = tone.type;
+                g.fillRect(0, 0, cw, cw);
+                g.fillStyle = g.strokeStyle = tone.field;
+                g.lineWidth = cw * .075;
+                g.beginPath();
+                for (const dir of [1, -1]) {
+                    g.moveTo(cw * .2, cw * (.53 - dir * .11));
+                    g.lineTo(cw * .42, cw * (.53 + dir * .11));
+                }
+                g.stroke();
+                g.textBaseline = "alphabetic";
+                g.scale(.78, 1);
+                g.font = caps.replace("$", cw * .6);
+                g.fillText(times, cw * .62, cw * .715);
+            }) })), 0, 0, 0));
+            tag.rotation.z = .16;
+            scene.add(tag);
+            tags.push({ tag, pack });
+        }
+    });
+    const lead = list.find((one) => one.won);
+    const settle = list.length * .07 + .9;
+    const hero = { x: 0, y: .6, z: 0, grow: 1.5 };
+    const shot = { x: 0, z: 0, zoom: 1 };
+    const ghost = lead && flat(decal(w, d, paint(400, 208, (g, cw, ch) => {
+        g.strokeStyle = tone.type;
+        g.lineWidth = 5;
+        g.setLineDash([16, 13]);
+        g.strokeRect(8, 8, cw - 16, ch - 16);
+    })), 0, .006, 0);
+    const ring = lead && inked(lead.map, (g, cw, ch, k) => {
+        const points = [];
+        const { wide, tall, mid } = lead.map.userData;
+        const [rx, ry] = [Math.min(wide / 2 + .1, .465), Math.min(tall / 2 + .11, .385)];
+        for (let n = 0; n <= 70; n++) {
+            const turn = -2.5 + n / 70 * Math.PI * 2.16;
+            points.push([cw * (.5 + (rx + .012 * Math.sin(turn * 2 + 1)) * Math.cos(turn)), ch * (Math.min(mid, .995 - ry) + (ry - n * .0006 + .02 * Math.sin(turn * 3)) * Math.sin(turn))]);
+        }
+        pen(g, points, k, 13);
+    });
+    const bits = lead && cast(new T.InstancedMesh(new T.PlaneGeometry(.12, .065), new T.MeshStandardMaterial({ color: "#fff", roughness: .8, side: T.DoubleSide }), 60));
+    const spot = new T.Object3D();
+    const hops = [];
+    if (lead) {
+        const beats = [0, .1, .22, .37, .55, .78];
+        const hues = [tone.jam, tone.hue, tone.paper, tone.sea].filter((color) => color !== tone.field).map((color) => new T.Color(color));
+        let last = -1;
+        beats.forEach((beat, j) => {
+            let n = j === beats.length - 1 ? lead.n : Math.floor(rand(j * 7 + list.length) * list.length);
+            if (n === last || (n === lead.n && j < beats.length - 1)) n = (n + 1 + (lead.n === (n + 1) % list.length)) % list.length;
+            hops.push([list[n], settle + .1 + beat]);
+            last = n;
+        });
+        for (let n = 0; n < 60; n++) bits.setColorAt(n, hues[n % hues.length]);
+        scene.add(ghost, bits);
+    } else {
+        for (const one of list) one.strike = inked(one.map, (g, cw, ch, k) => {
+            const { wide, tall, mid } = one.map.userData;
+            const points = [];
+            for (let n = 0; n <= 24; n++) points.push([cw * (.46 - wide / 2 + n / 24 * (wide + .08)), ch * (mid + (.5 - n / 24) * (tall * .62 + .06) + Math.sin(n / 24 * Math.PI) * (rand(one.n + .7) - .5) * .08)]);
+            pen(g, points, k, 24);
+        });
+    }
+    const pull = lead ? hops[hops.length - 1][1] : 0;
+    const plan = (wide, high, beside) => {
+        let best = null;
+        for (const down of [true, false]) {
+            for (let len = 1; len <= list.length; len++) {
+                const cells = [];
+                let [line, seat, torn] = [0, 0, 0];
+                for (const [, times] of packs) {
+                    if (seat && times > 1 && times <= len && seat + times > len) [line, seat] = [line + 1, 0];
+                    if (times > len && times % len) torn++;
+                    for (let k = 0; k < times; k++, seat++) {
+                        if (seat === len) [line, seat] = [line + 1, 0];
+                        cells.push(down ? [line, seat] : [seat, line]);
+                    }
+                }
+                const cols = Math.max(...cells.map(([col]) => col)) + 1;
+                const rows = Math.max(...cells.map(([, row]) => row)) + 1;
+                const [bw, bd] = [(cols - 1) * px + w, (rows - 1) * pz + d];
+                const grow = beside ? Math.min(Math.max(bd / d * .8, 1.4), 2) : 1.5;
+                const fw = !lead ? bw : beside ? bw + gap + w * grow : Math.max(bw, w * grow);
+                const fd = !lead ? bd : beside ? Math.max(bd, d * grow) : bd + gap * 1.3 + d * grow;
+                const scale = Math.min(wide / (fw + .5), high / (fd * .82 + .8));
+                const score = scale * .86 ** torn;
+                if (!best || score > best.score * 1.03) best = { score, scale, cells, bw, bd, fw, fd, grow };
+            }
+        }
+        return best;
+    };
+    const arrange = (wide, high, beside) => {
+        const { scale, cells, bw, bd, fw, fd, grow } = plan(wide, high, beside);
+        const [left, back] = [-fw / 2 + (beside ? 0 : (fw - bw) / 2) + w / 2, -fd / 2 + (beside ? (fd - bd) / 2 : 0) + d / 2];
+        const mids = packs.map((_, pack) => {
+            const own = cells.filter((_, n) => list[n].pack === pack);
+            return [own.reduce((sum, [col]) => sum + col, 0) / own.length, own.reduce((sum, [, row]) => sum + row, 0) / own.length];
+        });
+        list.forEach((one, n) => {
+            const [col, row] = cells[n];
+            const [mx, mz] = mids[one.pack];
+            one.x = left + (col + (mx - col) * .09) * px + (rand(n + .15) - .5) * .07;
+            one.z = back + (row + (mz - row) * .1) * pz + (rand(n + .25) - .5) * .06;
+            one.y = .012 + cells.slice(0, n).filter((_, k) => list[k].pack === one.pack).length * .028;
+            one.yaw = (rand(n + .35) - .5) * .13;
+        });
+        for (const { tag, pack } of tags) {
+            const own = list.filter((one) => one.pack === pack);
+            tag.userData = { x: Math.max(...own.map((one) => one.x)) + w / 2 - .1, y: Math.max(...own.map((one) => one.y)) + .2, z: Math.min(...own.map((one) => one.z)) - d / 2 + .12 };
+        }
+        [...list].sort((a, b) => Math.round((a.z - b.z) * 2) || a.x - b.x).forEach((one, turn) => (one.turn = turn));
+        Object.assign(hero, { grow, x: beside ? fw / 2 - w * grow / 2 : 0, z: (beside ? .3 : fd / 2 - d * grow / 2 + .1) });
+        Object.assign(shot, { x: left - w / 2 + bw / 2, z: back - d / 2 + bd / 2, zoom: lead ? Math.min(wide / (bw + .5), high / (bd * .82 + .8), scale * 1.3) / scale : 1 });
+        return scale;
+    };
+    let seen = "";
+    let scale = arrange(1100, 370, true);
+    return {
+        scene, frame: [736 / scale, 370 / scale], at: [0, .1, 0], view: [.06, 1, .66], deep: 0, lens: 1.3,
+        update(t) {
+            const { box, page } = this;
+            const key = `${box.offsetWidth} ${box.offsetHeight} ${page.clientWidth}`;
+            const roomy = page.clientWidth > box.offsetWidth * 1.3;
+            if (key !== seen) {
+                seen = key;
+                scale = arrange(roomy ? Math.min(page.clientWidth * .8, box.offsetWidth * 1.6) : box.offsetWidth, Math.max(box.offsetHeight, 120), roomy);
+            }
+            const f = lead ? sway((t - pull) / 1.15) : 0;
+            const pan = lead ? 1 - sway((t - pull + .25) / 1.5) : 0;
+            const near = scale * (1 + (shot.zoom - 1) * pan);
+            const last = list.length - 1;
+            this.frame = [box.offsetWidth / near, box.offsetHeight / near];
+            this.at = [shot.x * pan, .1, shot.z * pan];
+            list.forEach((one, n) => {
+                const { mesh, shade, top, side } = one;
+                const fall = 1 - out((t - one.from) / 1.1);
+                const wait = settle + .1 + one.turn * .36;
+                const hope = !lead && one.turn === last ? bump((t - wait - 2.1) / 1.3) : 0;
+                const hop = lead ? hops.reduce((sum, [who, at]) => sum + (who === one ? bump((t - at) / .36) : 0), 0) : bump((t - wait) / .5);
+                const slump = !lead && one.turn === last ? sway((t - wait - 2.6) / .8) * .22 : 0;
+                const mine = one === lead ? f : 0;
+                const fade = lead ? one === lead ? 0 : sway((t - pull - .15) / 1) : sway((t - wait - .42) / .7);
+                const lift = fall * 3.4 + hop * (lead ? .26 : .32) + hope * .55 + slump * .15 + Math.sin(mine * Math.PI) * .75 + mine * (hero.y + Math.sin(t * 1.1) * .03);
+                const x = one.x + fall * side * .45 + Math.sin(fall * 9 + n) * fall * .18 + (hero.x - one.x) * mine;
+                const z = one.z - fall * .6 + (hero.z - one.z) * mine;
+                mesh.visible = shade.visible = t > one.from;
+                mesh.position.set(x, one.y * (1 - mine) + lift, z);
+                mesh.rotation.set(fall * side * 1.3 + Math.sin(fall * 7) * fall * .3 - hop * (lead ? .2 : .1) - hope * .3 + mine * (.42 + Math.sin(t * .8) * .025) - Math.sin(mine * Math.PI) * .4, one.yaw * (1 - mine) + slump + fall * side * -.9 + Math.sin(mine * Math.PI) * .45 + mine * (-.04 + Math.sin(t * .6) * .035), fall * side * .5 + Math.sin(mine * Math.PI) * .12 + hope * .1);
+                mesh.scale.setScalar(1 + (hero.grow - 1) * mine + hop * .07);
+                shade.position.set(x + lift * .42, .004, z - lift * .5);
+                shade.scale.setScalar((1 + lift * .45) * (1 + (hero.grow - 1) * mine));
+                shade.rotation.z = mesh.rotation.y;
+                shade.material.opacity = (night ? .6 : .3) / (1 + lift * 2.4);
+                const wash = fade * (!lead ? .07 : one.pale ? .16 : .05);
+                top.color.setScalar(1 - wash);
+                top.emissive.copy(field).multiplyScalar(wash).addScalar(lead ? hop * .07 : 0);
+                one.strike?.((t - wait - .3) / .26);
+            });
+            for (const { tag } of tags) {
+                const k = (t - settle + .25) / .7;
+                tag.visible = k > 0;
+                tag.position.set(tag.userData.x, tag.userData.y, tag.userData.z);
+                tag.scale.setScalar(Math.max(land(k), .001));
+            }
+            if (!lead) return;
+            ghost.position.set(lead.x, .006, lead.z);
+            ghost.rotation.z = lead.yaw;
+            ghost.material.opacity = f * .55;
+            ring(sway((t - pull - .85) / .55));
+            this.deep = f * (hero.x * .05 + hero.y * .83 + hero.z * .55);
+            for (let n = 0; n < 60; n++) {
+                const air = t - pull - 1 - rand(n + .1) * .25;
+                const drag = 1 - Math.exp(-1.7 * Math.max(air, 0));
+                const turn = rand(n + .2) * 6.28;
+                const far = .1 + rand(n + .3) ** 2 * .9;
+                const high = Math.max(hero.y + .1 + (1.4 + rand(n + .4) * 1.6) * drag - Math.max(air, 0) * (.9 + rand(n + .5) * .5), .02 + n * .0004);
+                const spin = clamp((high - .03) * 4) * air;
+                spot.position.set(hero.x + Math.cos(turn) * (w * hero.grow / 2 * (.8 + drag * .2) + far * drag), high, hero.z - .3 + Math.sin(turn) * (d * hero.grow / 2 * (.8 + drag * .2) + far * drag));
+                spot.rotation.set(-Math.PI / 2 + spin * (3 + rand(n + .6) * 4), spin * 2, n * 1.7 + spin * 3);
+                spot.scale.setScalar(air > 0 ? 1 : 0);
+                spot.updateMatrix();
+                bits.setMatrixAt(n, spot.matrix);
+            }
+            bits.instanceMatrix.needsUpdate = true;
+        },
+    };
+}
 
 function motes(set, tone) {
     const count = 46;

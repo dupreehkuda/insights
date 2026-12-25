@@ -345,9 +345,7 @@ body::after {
 @keyframes fade { to { opacity: .28; } }
 @keyframes win { to { background: var(--type); color: var(--field); } }
 
-.units { display: grid; flex: 1; grid-template-columns: repeat(6, 1fr); gap: 7px; align-content: center; min-height: 0; padding-block: 2vh; }
-.units .cell { min-height: 0; aspect-ratio: 1; padding: 0; }
-.pick { flex: none; margin: 0 0 1vh; font: italic 600 clamp(20px, 5.6vw, 34px)/1.12 var(--text); }
+.cell b { margin-left: auto; padding-left: 8px; font: 900 1.25em/1 var(--display); font-stretch: 70%; }
 .rank { display: grid; flex: 1; gap: clamp(12px, 2.4vh, 24px); align-content: center; min-height: 0; padding-block: 2vh; }
 .rank div { display: grid; gap: 6px; }
 .rank span { font: italic 600 clamp(16px, 4.3vw, 24px)/1.1 var(--text); }
