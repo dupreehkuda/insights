@@ -476,6 +476,14 @@ const kinds = {
         text.style.fontSize = `${low}px`;
     },
     plate(page, story) {
+        const shot = story.shots?.[story.dish];
+        if (shot) {
+            view(page, { photo: shot }).classList.add("served");
+            page.append(el("p", "by", story.dish));
+            wall(page, story.title, .12, "h1");
+            page.append(el("p", "note", story.text));
+            return;
+        }
         const table = scene(page, "plate", story) || el("div", "table");
         const plate = el("div", "plate");
         plate.append(el("span", "", story.dish));
