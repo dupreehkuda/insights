@@ -2170,7 +2170,7 @@ sets.luck = ({ people, hit }, tone) => {
         cards.push(card);
         own.forEach((title, level) => {
             const color = tints.get(title);
-            const item = book({ w: thick - .02, h: long, d: deep, color, spine: spineMap(title, color, dark(color) ? tone.paper : tone.ink, long, thick, true) });
+            const item = book({ w: thick - .02, h: long, d: deep, color, soft: true, spine: spineMap(title, color, dark(color) ? tone.paper : tone.ink, long, thick, true) });
             item.rotation.z = -Math.PI / 2;
             item.userData = { x: x + (rand(who * 5 + level + 1) - .5) * .03, y: thick * (level + .5), z: z + (rand(who * 3 + level + 2) - .5) * .04, turn: (rand(who * 11 + level + 4) - .5) * .035, from: .55 + level * .6 + c * .09 + r * .25, top: level === own.length - 1 };
             scene.add(item);
