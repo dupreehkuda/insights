@@ -1155,8 +1155,8 @@ function invite() {
     document.body.append(gear());
 }
 
-function pause(on) {
-    sound?.hold(on);
+function pause(on, away = false) {
+    if (away) sound?.hold(on);
     root.classList.toggle("paused", on);
     const video = pages[at]?.querySelector("video");
     if (video && on) video.pause();
@@ -1185,6 +1185,7 @@ const pages = deck.map((story) => {
 });
 if (!timed) deck.forEach((story, n) => form(pages[n], story));
 
+if (timed) document.body.append(art("halted", `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M17 5v14"/></svg><span>Пауза</span>`));
 bars.addEventListener("animationend", () => go(1));
 feed.addEventListener("scroll", locate, { passive: true });
 feed.addEventListener("pointerdown", (e) => {
@@ -1214,7 +1215,7 @@ document.addEventListener("keydown", (e) => {
     }
 });
 document.addEventListener("visibilitychange", () => {
-    if (timed) pause(document.hidden);
+    if (timed) pause(document.hidden, true);
 });
 addEventListener("resize", () => {
     if (innerWidth === wide) return;

@@ -8,6 +8,7 @@ const hall = `${api}/room/${encodeURIComponent(code)}`;
 const hues = ["sun", "sea", "jam", "rose"];
 const notice = el("p", "notice", "Нет связи. Пробуем ещё раз");
 const live = {};
+const REST = 3000;
 let player = localStorage.getItem("wrappedPlayer");
 let name = localStorage.getItem("wrappedPlayerName") || "";
 let people = [];
@@ -21,6 +22,7 @@ let misses = 0;
 let turn = 0;
 let timer = 0;
 let due = 0;
+let shown = null;
 
 if (!player) {
     player = crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
@@ -221,13 +223,18 @@ function draw(force) {
     const me = view?.me;
     const ask = view?.ask;
     const mine = me?.choice ?? (pick && pick.ask === ask?.id ? pick.choice : null);
-    const kind = lost ? "lost" : !view ? "load" : !me ? "join" : view.phase === "lobby" ? "wait" : view.phase;
+    if (view?.phase === "told" && shown?.id !== ask.id) {
+        shown = { id: ask.id, at: performance.now() };
+        setTimeout(draw, REST + 30);
+    }
+    const rested = view?.phase === "told" && performance.now() - shown.at >= REST;
+    const kind = lost ? "lost" : !view ? "load" : !me ? "join" : view.phase === "lobby" || rested ? "wait" : view.phase;
     const sign = [kind, ask?.id, mine, me?.name, kind === "join" ? people.length : ""].join("|");
     if (sign !== drawn || force) {
         drawn = sign;
         screens[kind](me, mine);
     }
-    if (kind === "wait") live.tab.textContent = `В комнате ${view.players.length}`;
+    if (kind === "wait") live.tab.textContent = view.done.length ? standing(me) : `В комнате ${view.players.length}`;
     if (kind !== "ask") return;
     const left = Math.max(0, due - performance.now());
     live.mark.textContent = `${Math.ceil(left / 1000)} с`;
