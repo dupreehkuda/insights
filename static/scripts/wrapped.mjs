@@ -1,4 +1,6 @@
 import { beatOf, el, lasts, load, plural, questions, resolve } from "./wrapped-core.mjs";
+import { cue } from "./wrapped-settings.mjs";
+import { soundtrack } from "./wrapped-sound.mjs";
 
 const root = document.documentElement;
 const bars = document.getElementById("bars");
@@ -775,6 +777,7 @@ function activate(n) {
     const old = pages[at];
     const story = deck[n];
     at = n;
+    cue("page", { n, kind: story.kind, hue: story.hue, chapter: deck.slice(0, n + 1).filter((item) => item.kind === "chapter").length });
     if (timed) {
         for (const near of [n, n + 1, n + 2]) prepare(near);
         root.style.setProperty("--time", `${lasts(story)}s`);
@@ -827,11 +830,7 @@ function go(step, from) {
 }
 
 function player(loud) {
-    const track = new Audio(media(content.music));
-    track.loop = true;
-    track.muted = !loud;
-    track.play().catch(() => {});
-    return { hold: (on) => (on ? track.pause() : track.play().catch(() => {})), mute: (on) => { track.muted = on; } };
+    return soundtrack(content.music, media, loud);
 }
 
 function begin(box, loud) {
