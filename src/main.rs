@@ -3,6 +3,7 @@ mod errors;
 mod models;
 mod pages;
 mod repository;
+mod room;
 mod santa;
 mod service;
 mod wrapped;
@@ -30,6 +31,7 @@ async fn main() -> std::io::Result<()> {
 
     let repo = repo.unwrap();
     let service = service::new_insights_service(repo.clone()).await;
+    let rooms = web::Data::new(room::Rooms::default());
 
     match env::var("SERVICE_ADDRESS") {
         Ok(value) => {
@@ -38,6 +40,7 @@ async fn main() -> std::io::Result<()> {
                     .wrap(DefaultHeaders::new().add(("Cache-Control", "no-cache")))
                     .app_data(web::Data::new(service.clone()))
                     .app_data(web::Data::new(repo.clone()))
+                    .app_data(rooms.clone())
                     .service(api::register_event)
                     .service(api::register_insight)
                     .service(api::start_event)
@@ -51,6 +54,8 @@ async fn main() -> std::io::Result<()> {
                     .service(wrapped::save_answer)
                     .service(wrapped::save_settings)
                     .service(wrapped::delete_respondent)
+                    .service(room::routes())
+                    .service(room::short)
                     .service(santa::new_game)
                     .service(santa::create_game)
                     .service(santa::admin)

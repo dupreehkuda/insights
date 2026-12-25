@@ -66,6 +66,12 @@ export function fillIn(text, stats) {
     return text.replace(/\{(\w+)(?::([^}]+))?\}/g, (_, name, forms) => forms ? plural(values[name], ...forms.split("|")) : values[name].toLocaleString("ru-RU"));
 }
 
+export function crowd(tally, right) {
+    const votes = tally.reduce((sum, one) => sum + one, 0);
+    const hits = right.reduce((sum, k) => sum + tally[k], 0);
+    return { votes, hits, hit: votes > 0 && right.some((k) => tally[k] === Math.max(...tally)) };
+}
+
 function mixed(list, seed) {
     const rank = (text) => [...seed + text].reduce((sum, char) => (sum * 31 + char.codePointAt(0)) % 1000003, 7);
     return [...list].sort((a, b) => rank(a) - rank(b));
