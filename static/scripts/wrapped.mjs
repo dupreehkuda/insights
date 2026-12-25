@@ -34,7 +34,7 @@ const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" :
 const timed = !!state.results;
 const who = { look: "b", hue: "rose", ask: { id: "me", title: "Кто вы?", people: state.people }, note: "Имя нужно, чтобы никто не ответил дважды: пунктиром отмечены те, кто уже ответил. Кто как ответил, не увидит никто — в итогах только общий счёт." };
 const survey = [
-    { look: "c", hue: "sun", title: "Чем запомнился 2026", text: `${content.books.length} книг, ${dishes.length} блюд и один проектор. Ответьте на восемь вопросов — из ответов соберутся итоги года.`, action: "Начать опрос", shelf: true },
+    { look: "c", hue: "sun", title: "Чем запомнился 2026", text: `${content.books.length} книг, ${dishes.length} блюд и один проектор. Ответьте на ${asks.length} ${plural(asks.length, "вопрос", "вопроса", "вопросов")} — из ответов соберутся итоги года.`, action: "Начать опрос", shelf: true },
     who,
     ...asks.map((ask, n) => ({ look: "b", hue: ["sun", "sea", "jam", "rose"][n % 4], ask })),
     { look: "c", hue: "sun", done: true },
