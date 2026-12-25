@@ -1364,7 +1364,7 @@ function lot({ notes, hit, label }, tone) {
                 const far = .1 + rand(n + .3) ** 2 * .9;
                 const high = Math.max(hero.y + .1 + (1.4 + rand(n + .4) * 1.6) * drag - Math.max(air, 0) * (.9 + rand(n + .5) * .5), .02 + n * .0004);
                 const spin = clamp((high - .03) * 4) * air;
-                spot.position.set(hero.x + Math.cos(turn) * (w * hero.grow / 2 + far) * drag, high, hero.z - .3 + Math.sin(turn) * (d * hero.grow / 2 + far) * drag);
+                spot.position.set(hero.x + Math.cos(turn) * (w * hero.grow / 2 * (.8 + drag * .2) + far * drag), high, hero.z - .3 + Math.sin(turn) * (d * hero.grow / 2 * (.8 + drag * .2) + far * drag));
                 spot.rotation.set(-Math.PI / 2 + spin * (3 + rand(n + .6) * 4), spin * 2, n * 1.7 + spin * 3);
                 spot.scale.setScalar(air > 0 ? 1 : 0);
                 spot.updateMatrix();
