@@ -256,16 +256,176 @@ function slipMap(text, fill, ink, w, h, label) {
     });
 }
 
-function stampMap(text, tone) {
-    return paint(640, 200, (g, w, h) => {
+function cardMap(text, label, tone, w, h, stood) {
+    return paint(Math.round(w * 280), Math.round(h * 280), (g, cw, ch) => {
+        const fade = g.createRadialGradient(cw / 2, ch / 2, ch * .3, cw / 2, ch / 2, cw * .62);
         g.fillStyle = tone.paper;
-        g.fillRect(8, 8, w - 16, h - 16);
-        g.strokeStyle = tone.jam;
-        g.lineWidth = 14;
-        g.strokeRect(15, 15, w - 30, h - 30);
-        g.fillStyle = tone.jam;
-        write(g, text.toUpperCase(), { font: caps, size: h * .58, room: w - 90, tall: h - 60, x: w / 2, y: 30, align: "center", middle: true });
+        g.fillRect(0, 0, cw, ch);
+        grain(g, cw, ch);
+        fade.addColorStop(0, "rgba(110, 80, 40, 0)");
+        fade.addColorStop(1, "rgba(110, 80, 40, .14)");
+        g.fillStyle = fade;
+        g.fillRect(0, 0, cw, ch);
+        g.fillStyle = tone.ink;
+        g.font = caps.replace("$", 36);
+        g.textBaseline = "top";
+        g.save();
+        g.translate(54, 34);
+        g.scale(.8, 1);
+        g.fillText(label.toUpperCase(), 0, 0);
+        g.restore();
+        g.globalAlpha = .3;
+        g.fillRect(54, 84, cw - 108, 3);
+        g.globalAlpha = 1;
+        const [main, lead] = text.split(". ").reverse();
+        if (lead) write(g, lead, { font: prose, size: 62, room: cw * .5, tall: 70, x: 56, y: 122 });
+        write(g, main, { font: prose, size: 130, room: stood ? cw - 120 : cw * .53, tall: stood ? 215 : ch - (lead ? 230 : 140), x: 56, y: lead ? 196 : 104, gap: 1.14, middle: !lead });
     });
+}
+
+let dust;
+
+function fog(x, y) {
+    dust ||= Float32Array.from({ length: 65536 }, (_, n) => rand(n + .5));
+    const [a, b] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [x - a, y - b];
+    const at = (i, j) => dust[(j & 255) << 8 | i & 255];
+    return (at(a, b) * (1 - u) + at(a + 1, b) * u) * (1 - v) + (at(a, b + 1) * (1 - u) + at(a + 1, b + 1) * u) * v;
+}
+
+function arc(g, text, a, b, size, under) {
+    const gaps = [...text].map((char) => g.measureText(char).width * .86 + size * .13);
+    let turn = Math.PI / 2 * (under ? 1 : -1);
+    const walk = (far) => {
+        for (let k = 0; k < 16; k++) turn += (under ? -1 : 1) * far / 16 / Math.hypot(a * Math.sin(turn), b * Math.cos(turn));
+    };
+    walk(-gaps.reduce((sum, gap) => sum + gap, 0) / 2);
+    [...text].forEach((char, n) => {
+        walk(gaps[n] / 2);
+        g.save();
+        g.translate(a * Math.cos(turn), b * Math.sin(turn));
+        g.rotate(Math.atan2(b * Math.cos(turn), -a * Math.sin(turn)) + (under ? Math.PI : 0));
+        g.scale(.86, 1);
+        g.fillText(char, 0, 0);
+        g.restore();
+        walk(gaps[n] / 2);
+    });
+}
+
+export function stampArt(text, color, line = false) {
+    const [w, h] = [960, line ? 300 : 640];
+    const board = (cut) => Object.assign(document.createElement("canvas"), { width: w / cut, height: h / cut }).getContext("2d", { willReadFrequently: true });
+    const back = (from) => {
+        const full = board(1);
+        full.drawImage(from.canvas, 0, 0, w, h);
+        return full.getImageData(0, 0, w, h).data;
+    };
+    const g = board(1);
+    const seed = [...text].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 89;
+    const tint = new T.Color(color).getRGB({}, T.SRGBColorSpace);
+    const band = line ? 92 : 112;
+    g.translate(w / 2, h / 2);
+    if (!line) {
+        for (const [cut, thick] of [[26, 15], [50, 5]]) {
+            g.lineWidth = thick;
+            g.beginPath();
+            g.ellipse(0, 0, w / 2 - cut, h / 2 - cut, 0, 0, 7);
+            g.stroke();
+        }
+        g.clearRect(-w / 2, -band - 8, w, band * 2 + 16);
+        g.font = caps.replace("$", 58);
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        arc(g, "КНИЖНЫЙ КЛУБ", 500, h / 2 - 122, 58);
+        arc(g, "2026", 500, h / 2 - 120, 58, true);
+        for (const x of [-150, 150]) {
+            g.beginPath();
+            for (let k = 0; k < 8; k++) g.lineTo(x + Math.cos(k * Math.PI / 4) * (k % 2 ? 7 : 20), 200 - Math.abs(x) * .06 + Math.sin(k * Math.PI / 4) * (k % 2 ? 7 : 20));
+            g.fill();
+        }
+    }
+    for (const y of [-1, 1]) {
+        g.fillRect(-w / 2 + 14, y * (band + 8) - 5, w - 28, 10);
+    }
+    write(g, text.toUpperCase(), { font: caps, size: 176, room: w - 110, tall: band * 2 - 14, y: -band + 3, align: "center", middle: true });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = .3;
+    g.drawImage(g.canvas, 4, 3);
+    const near = board(2);
+    const mid = board(4);
+    const far = board(8);
+    near.drawImage(g.canvas, 0, 0, w / 2, h / 2);
+    mid.drawImage(near.canvas, 0, 0, w / 4, h / 4);
+    far.drawImage(mid.canvas, 0, 0, w / 8, h / 8);
+    const pix = g.getImageData(0, 0, w, h);
+    const [body, edge, pool] = [pix.data, back(near), back(far)];
+    const lean = [Math.cos(seed), Math.sin(seed)];
+    for (let y = 0, n = 3; y < h; y++) {
+        for (let x = 0; x < w; x++, n += 4) {
+            if (!edge[n] && !pool[n]) continue;
+            const press = clamp(.16 + fog(x / 140 + seed, y / 140) * .9 + ((x - w / 2) * lean[0] + (y - h / 2) * lean[1]) / w * .5);
+            const tooth = fog(x / 1.6, y / 1.6 + seed) * .5 + fog(x / 4.5 + seed, y / 4.5) * .5;
+            const cover = clamp(((body[n] * .6 + edge[n] * .4) / 255 + (tooth - .5) * .4 - .3) / .2);
+            const dry = clamp((tooth - .4 - press * .6) / .14);
+            const ink = cover * (1 - dry * .9) * (1 - clamp((fog(x / 2.6 + 9, y / 2.6) - .78) / .1) * .5) * clamp(.72 + press * .22 + (1 - pool[n] / 255) * .5) + pool[n] / 255 * press * .05;
+            body[n - 3] = tint.r * 255 * (1 - ink * .1);
+            body[n - 2] = tint.g * 255 * (1 - ink * .2);
+            body[n - 1] = tint.b * 255 * (1 - ink * .28);
+            body[n] = ink * 255;
+        }
+    }
+    g.putImageData(pix, 0, 0);
+    return g.canvas;
+}
+
+function stampMap(text, tone, line = true) {
+    const map = new T.CanvasTexture(stampArt(text, tone.jam, line));
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 8;
+    map.premultiplyAlpha = true;
+    return map;
+}
+
+function imprint(map, w, h, x, y, turn, bend) {
+    const form = new T.PlaneGeometry(w, h, 12, 2).rotateZ(turn);
+    const spots = form.attributes.position;
+    const mesh = new T.Mesh(form, new T.MeshStandardMaterial({ map, transparent: true, roughness: .9, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }));
+    for (let n = 0; n < spots.count; n++) spots.setZ(n, bend(x + spots.getX(n)) + .006);
+    mesh.position.set(x, y, 0);
+    return mesh;
+}
+
+function stamper(tone, w, h) {
+    const tool = new T.Group();
+    const [x, y, r] = [w / 2 + .04, h / 2 + .04, .12];
+    const slab = new T.Shape().moveTo(-x + r, -y).lineTo(x - r, -y).quadraticCurveTo(x, -y, x, -y + r).lineTo(x, y - r).quadraticCurveTo(x, y, x - r, y).lineTo(-x + r, y).quadraticCurveTo(-x, y, -x, y - r).lineTo(-x, -y + r).quadraticCurveTo(-x, -y, -x + r, -y);
+    const side = [[0, 2.1], [.18, 2.08], [.32, 1.97], [.37, 1.8], [.33, 1.62], [.21, 1.47], [.15, 1.3], [.14, .8], [.2, .58], [.38, .42], [.46, .32], [.46, .24]].map(([a, b]) => new T.Vector2(a, b));
+    const grip = cast(new T.Mesh(new T.LatheGeometry(side, 40).rotateX(Math.PI / 2), new T.MeshPhysicalMaterial({ color: tone.jam, roughness: .35, clearcoat: .9, clearcoatRoughness: .15 })));
+    const plate = cast(new T.Mesh(new T.ExtrudeGeometry(slab, { depth: .15, bevelEnabled: true, bevelThickness: .035, bevelSize: .035, bevelSegments: 3, curveSegments: 8 }).translate(0, 0, .09), new T.MeshPhysicalMaterial({ color: "#d9a56c", roughness: .55, clearcoat: .35, clearcoatRoughness: .4 })));
+    const pad = cast(new T.Mesh(new T.ExtrudeGeometry(new T.Shape().absellipse(0, 0, w / 2, h / 2, 0, Math.PI * 2), { depth: .055, bevelEnabled: false, curveSegments: 48 }), solid(new T.Color(tone.jam).multiplyScalar(.45), .95)));
+    tool.add(grip, plate, pad);
+    return tool;
+}
+
+function strike(rig, text, tone, { w, h, x, y, turn, bend }) {
+    const mark = imprint(stampMap(text, tone, false), w, h, x, y, turn, bend);
+    const tool = stamper(tone, w, h);
+    rig.add(mark, tool);
+    return (u) => {
+        const gone = u < 0 ? 1 - out((u + 1.05) / .65) : clamp((u - .75) / .5) ** 3;
+        const lift = u < 0 ? 1 + Math.sin(clamp((u + .4) / .24) * Math.PI) * .14 - clamp(1 + u / .13) ** 2 : out((u - .14) / .45);
+        mark.visible = u >= 0;
+        tool.visible = u > -1.05 && u < 1.25;
+        tool.position.set(x + lift * .12 + gone * 6, y + lift * .8 + gone * 7, bend(x) + .01 + lift * 1.2 + gone * 2.6);
+        tool.rotation.set(lift * -1.05 - gone * .2, lift * .3 + gone * .5, turn + lift * .1);
+        return u < 0 ? 0 : Math.exp(-6 * u) * Math.cos(15 * u);
+    };
+}
+
+function dab(mesh, k) {
+    mesh.visible = k > 0;
+    mesh.scale.setScalar(1 + (1 - out(k * 2.5)) * .1);
+    mesh.material.opacity = clamp(k * 9);
 }
 
 function punch(mesh, k) {
@@ -360,7 +520,7 @@ const sets = {
                 const ring = `${seal[0]} ✦ ${seal[0]} ✦ `.toUpperCase();
                 g.fillStyle = tone.type;
                 g.beginPath();
-                g.arc(cw / 2, cw / 2, cw / 2 - 2, 0, 7);
+                for (let n = 0; n < 72; n++) g.lineTo(cw / 2 + Math.cos(n * Math.PI / 36) * (cw / 2 - (n % 2 ? 8 : 2)), cw / 2 + Math.sin(n * Math.PI / 36) * (cw / 2 - (n % 2 ? 8 : 2)));
                 g.fill();
                 g.fillStyle = tone.field;
                 g.font = caps.replace("$", cw * .1);
@@ -375,8 +535,8 @@ const sets = {
                 });
             }));
             const mark = decal(.8, .8, words(seal[1], tone.field, caps, 256, 256, 150));
-            disc.position.set(.78, -.72, w / 2 + .012);
-            mark.position.set(.82, -.72, w / 2 + .02);
+            disc.position.set(.5, -.72, w / 2 + .012);
+            mark.position.set(.54, -.72, w / 2 + .02);
             mark.renderOrder = 1;
             rig.add(disc, mark);
             extra.push((t) => {
@@ -402,11 +562,12 @@ const sets = {
             });
         }
         if (stamp) {
-            const mark = decal(1.9, .6, stampMap(stamp, tone));
-            mark.position.set(.1, -.35, w / 2 + .012);
-            mark.rotation.z = -.16;
-            rig.add(mark);
-            extra.push((t) => punch(mark, (t - 1.5) / .6));
+            const hit = strike(rig, stamp, tone, { w: 1.6, h: 1.067, x: .1, y: -.58, turn: -.16, bend: () => w / 2 + .004 });
+            extra.push((t) => {
+                const kick = hit(t - 2.3);
+                rig.position.z -= kick * .14;
+                rig.rotation.x += kick * .06;
+            });
         }
         if (scribble) {
             const line = [[20, 70], [70, 10, 120, 150, 60, 170], [0, 190, 10, 90, 110, 60], [210, 30, 190, 170, 120, 220], [50, 270, 30, 200, 80, 130], [130, 60, 180, 60, 170, 160], [160, 260, 60, 290, 40, 230], [20, 170, 150, 110, 185, 250]];
@@ -488,56 +649,121 @@ const sets = {
     },
 
     slips({ slip, label, stamp, pools, years, words: said }, tone) {
-        const scene = base(tone, { wall: true, reach: 4 });
+        const scene = base(tone, { wall: true, reach: 7 });
+        const wide = innerWidth > innerHeight * 1.3;
+        const stood = !!said && wide;
+        const [w, h] = stood ? [3.6, 2.8] : [4.8, 1.5];
+        const long = wide ? 7 : 4.9;
+        const bend = (x) => .007 + .1 * (x / (w / 2)) ** 2;
         const rig = new T.Group();
-        const paper = sheet(3.5, 1.2, new T.MeshStandardMaterial({ map: slipMap(slip, tone.paper, tone.ink, 1050, 360, label), roughness: .88 }), null, .09);
-        const mark = decal(1.75, .55, stampMap(stamp, tone));
-        const high = pools ? 1.25 : said ? 2.2 : 0;
+        const paper = sheet(w, h, new T.MeshStandardMaterial({ map: cardMap(slip, label, tone, w, h, stood), roughness: .88 }), null, .1);
+        const hit = strike(rig, stamp, tone, stood ? { w: 2, h: 1.333, x: .62, y: -.66, turn: -.1, bend } : { w: 1.8, h: 1.2, x: 1.4, y: -.03, turn: -.13, bend });
+        const home = !pools ? stood ? [-2.3, 0] : [0, 2] : wide ? [long / 2 + .2, 0] : [0, 1];
+        const rail = pools ? wide ? [-w / 2 - .2, .55] : [0, -.2] : null;
+        const side = new T.Group();
+        const speak = said ? chat(side, said, tone, stood ? { step: .74, from: 3, gap: .6 } : { step: .66, mid: -.95, from: 3, gap: .6 }) : null;
         const list = [];
-        const speak = said ? chat(scene, said, tone, { step: .66, mid: -.75, from: 2.6, gap: .75 }) : null;
+        let when = 1.9;
         paper.rotation.x = Math.PI / 2;
-        mark.position.set(1.05, -.7, .12);
-        mark.rotation.z = .12;
-        rig.add(paper, mark);
-        scene.add(rig);
+        side.position.x = stood ? 2.2 : 0;
+        rig.add(paper);
+        scene.add(rig, side);
         if (pools) {
             const last = pools[pools.length - 1][0];
-            const spots = pools.map(([day]) => -1.7 + day / last * 3.4);
-            const rail = cast(new T.Mesh(new T.BoxGeometry(3.9, .06, .5), solid(tone.type, .6)));
-            for (let n = spots.length - 2; n >= 0; n--) spots[n] = Math.min(spots[n], spots[n + 1] - .38);
-            rail.position.set(0, -1.63, .25);
-            scene.add(rail);
-            pools.forEach(([, times], n) => {
-                for (let k = 0; k < times; k++) {
-                    const cube = chunk(.32, .32, .32, n === pools.length - 1 ? tone.accent : tone.type);
-                    cube.position.set(spots[n], -1.44 + k * .35, .25);
-                    cube.rotation.y = (rand(n * 3 + k) - .5) * .3;
-                    scene.add(cube);
-                    list.push([cube, .6 + n * .28 + k * .12, cube.position.y]);
-                }
+            const spot = (day) => rail[0] - long / 2 + .5 + day / last * (long - .85);
+            const strip = sheet(long, .5, new T.MeshStandardMaterial({
+                roughness: .88,
+                map: paint(Math.round(long * 220), 110, (g, cw, ch) => {
+                    const at = (day) => (spot(day) - rail[0] + long / 2) * 220;
+                    const from = years[1]?.[0] || 0;
+                    g.fillStyle = tone.paper;
+                    g.fillRect(0, 0, cw, ch);
+                    grain(g, cw, ch);
+                    g.fillStyle = tone.ink;
+                    g.fillRect(0, ch - 8, cw, 8);
+                    for (let day = from % 30.44; day <= last + 1; day += 30.44) g.fillRect(at(day) - 2, ch - 30, 4, 24);
+                    g.font = caps.replace("$", wide ? 56 : 46);
+                    g.textBaseline = "top";
+                    for (const [day, text] of years) {
+                        g.fillRect(at(day) - 4, ch - 62, 8, 56);
+                        g.save();
+                        g.translate(at(day) + 16, wide ? 12 : 18);
+                        g.scale(.76, 1);
+                        g.fillText(text.toUpperCase(), 0, 0);
+                        g.restore();
+                    }
+                }),
+            }), null, 0);
+            const gloss = new T.MeshPhysicalMaterial({ color: tone.jam, roughness: .4, clearcoat: .7, clearcoatRoughness: .25 });
+            const trail = cast(new T.Mesh(new T.BoxGeometry(1, .07, .03).translate(.5, 0, 0), gloss));
+            const bead = cast(new T.Mesh(new T.SphereGeometry(.075, 24, 16), gloss));
+            const form = new T.ExtrudeGeometry(new T.Shape().moveTo(-.18, -1.17).lineTo(.18, -1.17).lineTo(.18, .05).lineTo(.1, .13).lineTo(-.1, .13).lineTo(-.18, .05), { depth: .012, bevelEnabled: false });
+            const brass = new T.MeshStandardMaterial({ color: "#e2b85a", metalness: 1, roughness: .25 });
+            const tags = pools.flatMap(([day, times], n) => Array.from({ length: times }, (_, k) => ({ x: spot(day) + (k - (times - 1) / 2) * .25, at: .9 + 3.2 * (n / (pools.length - 1) + day / last) / 2 + k * .13, won: n === pools.length - 1 && k === times - 1 })));
+            const stops = pools.map(([day], n) => [.9 + 3.2 * (n / (pools.length - 1) + day / last) / 2, spot(day)]);
+            for (let n = tags.length - 2; n >= 0; n--) tags[n].x = Math.min(tags[n].x, tags[n + 1].x - .24);
+            when = stops[stops.length - 1][0] + .8;
+            strip.rotation.x = Math.PI / 2;
+            scene.add(strip, trail, bead);
+            list.push((t) => {
+                const k = (t - .15) / 1.2;
+                const n = Math.max(stops.findLastIndex(([at]) => at <= t), 0);
+                const [[a, from], [b, to]] = [stops[n], stops[n + 1] || stops[n]];
+                const x = from + (to - from) * sway((t - a) / (b - a || 1));
+                strip.visible = k > 0;
+                trail.visible = bead.visible = t > stops[0][0];
+                strip.position.set(rail[0], rail[1] - (1 - land(k)) * 1.2, .12);
+                strip.rotation.x = Math.PI / 2 + (1 - out(k)) * 1.1;
+                trail.position.set(stops[0][1], rail[1] + .25, .14);
+                trail.scale.x = Math.max(x - stops[0][1], .001);
+                bead.position.set(x, rail[1] + .25, .16);
             });
-            for (const [day, text] of years) {
-                const tick = decal(1, .2, words(text, tone.type, caps, 450, 90, 76));
-                tick.position.set(-1.7 + day / last * 3.4 + .34, -1.84, .02);
-                scene.add(tick);
-                list.push([tick, .4, null]);
-            }
+            tags.forEach(({ x, at, won }, n) => {
+                const fill = won ? tone.accent : tone.paper;
+                const map = paint(180, 650, (g, cw, ch) => {
+                    g.fillStyle = fill;
+                    g.fillRect(0, 0, cw, ch);
+                    grain(g, cw, ch);
+                    g.strokeStyle = "rgba(60, 40, 20, .28)";
+                    g.lineWidth = 5;
+                    g.strokeRect(0, 0, cw, ch);
+                    g.fillStyle = dark(fill) ? tone.paper : tone.ink;
+                    g.font = caps.replace("$", 84);
+                    g.textAlign = "center";
+                    g.textBaseline = "alphabetic";
+                    g.fillText(n + 1, cw * .42, ch - 34);
+                    g.translate(cw / 2, ch / 2);
+                    g.rotate(-Math.PI / 2);
+                    g.translate(-ch / 2, -cw / 2);
+                    write(g, slip.split(". ").pop(), { font: prose, size: 62, room: ch * .62, tall: cw * .76, x: ch * .2, y: 0, gap: 1.3, middle: true });
+                });
+                const hang = new T.Group();
+                const leaf = cast(new T.Mesh(form, new T.MeshStandardMaterial({ map, roughness: .88 })));
+                const pin = cast(new T.Mesh(new T.SphereGeometry(.045, 20, 14), brass));
+                map.repeat.set(1 / .36, 1 / 1.3);
+                map.offset.set(.5, .9);
+                pin.position.z = .04;
+                hang.add(leaf, pin);
+                scene.add(hang);
+                list.push((t) => {
+                    const u = t - at;
+                    const fly = 1 - out(u / .55);
+                    hang.visible = u > 0;
+                    hang.position.set(x + fly * .7, rail[1] - .19 + fly * 1.3, .16 + n * .03 + fly * 1.8);
+                    leaf.rotation.set(fly * -1.4, fly * .9, Math.exp(-2.2 * Math.max(u, 0)) * Math.sin(u * 7.5) * -.42 + Math.sin(t * 1.1 + n * 1.9) * .022 + (rand(n + 3) - .5) * .09);
+                });
+            });
         }
         return {
-            scene, frame: pools ? [4.3, 4.4] : said ? [4.3, 5.5] : [4.3, 2.4], at: [0, pools ? -.15 : said ? .25 : -.1, 0], view: [.12, .04, 1], deep: .45,
+            scene, frame: !pools ? stood ? [8.8, 4.3] : [5.1, 5.6] : wide ? [long + w + 1.5, 2.15] : [long + .5, 3.6], at: [pools && wide ? .3 : 0, !pools ? stood ? 0 : .05 : wide ? 0 : .15, 0], view: [.12, .04, 1], deep: .45,
             update(t) {
                 const k = t / 1.4;
+                const kick = hit(t - when);
                 rig.visible = t > 0;
-                rig.position.set(0, high + (1 - land(k)) * 1.6, .5 + Math.sin(t * .8) * .05);
-                rig.rotation.set((1 - out(k)) * -1.3 + Math.sin(t * .6) * .04, Math.sin(t * .5) * .12, -.04);
-                punch(mark, (t - (pools ? 3.4 : 1.6)) / .6);
+                rig.position.set(home[0], home[1] + (1 - land(k)) * 1.6, .5 + Math.sin(t * .8) * .05 - kick * .12);
+                rig.rotation.set((1 - out(k)) * -1.3 + Math.sin(t * .6) * .04 + kick * .05, Math.sin(t * .5) * .1, -.03 + kick * .012);
                 speak?.(t);
-                for (const [mesh, from, y] of list) {
-                    const f = (t - from) / .9;
-                    mesh.visible = f > 0;
-                    if (y == null) mesh.material.opacity = clamp(f * 1.6);
-                    else mesh.position.y = y + (1 - land(f)) * 2.4 + Math.max(0, Math.sin(t * 2.4 - from * 2.2)) ** 10 * .2 * clamp(f - 1);
-                }
+                for (const run of list) run(t);
             },
         };
     },
@@ -860,9 +1086,7 @@ sets.card = ({ label, title, books, stamps = {}, totals }, tone) => {
     }), null, .05);
     const marks = books.flatMap((book, n) => {
         if (!stamps[book.title]) return [];
-        const mark = decal(.98, .31, stampMap(stamps[book.title], tone));
-        mark.position.set(w / 2 - .66, h / 2 - (176 + (n + .5) * row) / ch * h, .09);
-        mark.rotation.z = .09;
+        const mark = imprint(stampMap(stamps[book.title], tone), .98, .31, w / 2 - .66, h / 2 - (176 + (n + .5) * row) / ch * h, .09, (x) => .007 + .05 * (x / (w / 2)) ** 2);
         rig.add(mark);
         return [mark];
     });
@@ -876,7 +1100,7 @@ sets.card = ({ label, title, books, stamps = {}, totals }, tone) => {
             rig.visible = t > 0;
             rig.position.set(0, (1 - land(k)) * 1.4, .4 + Math.sin(t * .8) * .04);
             rig.rotation.set(Math.sin(t * .6) * .03, (1 - out(k)) * -1.5 + Math.sin(t * .5) * .09, -.025);
-            marks.forEach((mark, n) => punch(mark, (t - 3 - n * .5) / .6));
+            marks.forEach((mark, n) => dab(mark, (t - 3 - n * .5) / .6));
         },
     };
 };
@@ -1374,6 +1598,68 @@ function lot({ notes, hit, label }, tone) {
         },
     };
 }
+
+sets.luck = ({ people, hit }, tone) => {
+    const scene = base(tone, { reach: 6 });
+    const wide = innerWidth > innerHeight;
+    const [long, thick, deep, gap] = [1.45, .42, 1.05, .24];
+    const rows = wide ? [people.map((_, n) => n)] : [[1, 0, 2].filter((n) => people[n]), people.map((_, n) => n).slice(3)];
+    const deepen = (color, mix) => `#${new T.Color(color).lerp(new T.Color(tone.ink), mix).getHexString()}`;
+    const shades = [tone.paper, tone.jam, tone.rose, tone.sea, tone.ink, tone.sun, deepen(tone.sea, .55), deepen(tone.jam, .5)].filter((color) => color !== tone.field);
+    const titles = [...new Set(people.flatMap(([, own]) => own))];
+    const tints = new Map(titles.map((title) => [title, people.filter(([, own]) => own.includes(title)).length]).sort((a, b) => b[1] - a[1]).map(([title], n) => [title, shades[n % shades.length]]));
+    const list = [];
+    const cards = [];
+    rows.forEach((row, r) => row.forEach((who, c) => {
+        const [name, own] = people[who];
+        const x = (c - (row.length - 1) / 2) * (long + gap);
+        const z = rows.length > 1 ? (r - .5) * 4.4 : 0;
+        const fill = name === hit ? tone.ink : tone.paper;
+        const edge = solid(fill, .9);
+        const card = cast(new T.Mesh(new T.BoxGeometry(long - .1, .42, .014).translate(0, .21, 0), [edge, edge, edge, edge, new T.MeshStandardMaterial({
+            roughness: .88,
+            map: paint(620, 194, (g, cw, ch) => {
+                g.fillStyle = fill;
+                g.fillRect(0, 0, cw, ch);
+                grain(g, cw, ch);
+                g.fillStyle = name === hit ? tone.paper : tone.ink;
+                write(g, name, { font: prose, size: 104, room: cw * .68, tall: ch * .8, x: 34, y: ch * .08, middle: true });
+                write(g, String(own.length), { font: caps, size: 150, room: 150, tall: ch * .9, x: cw - 34, y: ch * .05, align: "right", middle: true });
+            }),
+        }), edge]));
+        card.userData = { x, z: z + deep / 2 + .95, from: .1 + c * .1 + r * .2, lead: name === hit };
+        scene.add(card);
+        cards.push(card);
+        own.forEach((title, level) => {
+            const color = tints.get(title);
+            const item = book({ w: thick - .02, h: long, d: deep, color, spine: spineMap(title, color, dark(color) ? tone.paper : tone.ink, long, thick, true) });
+            item.rotation.z = -Math.PI / 2;
+            item.userData = { x: x + (rand(who * 5 + level + 1) - .5) * .03, y: thick * (level + .5), z: z + (rand(who * 3 + level + 2) - .5) * .04, turn: (rand(who * 11 + level + 4) - .5) * .035, from: .55 + level * .6 + c * .09 + r * .25, top: level === own.length - 1 };
+            scene.add(item);
+            list.push(item);
+        });
+    }));
+    return {
+        scene, frame: wide ? [people.length * (long + gap) + .8, 2.8] : [3 * (long + gap) + .2, 5.4], at: wide ? [0, .75, .5] : [0, 0, -.8], view: wide ? [.08, .46, 1] : [.05, .66, 1], deep: .5,
+        update(t) {
+            for (const item of list) {
+                const { x, y, z, turn, from, top } = item.userData;
+                const k = (t - from) / .7;
+                item.visible = k > 0;
+                item.position.set(x, y + 2.2 * (1 - clamp(k) ** 2) + (k > 1 ? Math.abs(Math.sin((k - 1) * 6)) * Math.exp((1 - k) * 4) * .07 : 0), z);
+                item.rotation.y = turn + (1 - out(k)) * .4 + (top ? Math.sin(t * .7 + x) * .012 : 0);
+            }
+            for (const card of cards) {
+                const { x, z, from, lead } = card.userData;
+                const k = (t - from) / 1;
+                const nod = lead ? Math.exp(-3 * Math.max(t - 3.4, 0)) * Math.sin(Math.max(t - 3.4, 0) * 11) : 0;
+                card.visible = k > 0;
+                card.position.set(x, nod ** 2 * .12, z);
+                card.rotation.x = -Math.PI / 2 + land(k) * (Math.PI / 2 - .3) + nod * .25;
+            }
+        },
+    };
+};
 
 function motes(set, tone) {
     const count = 46;
