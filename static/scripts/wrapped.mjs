@@ -550,14 +550,15 @@ function burst(node) {
 }
 
 function quiz(page, story) {
-    const { ask, options, right } = story.guess;
+    const { ask, options, right, quote } = story.guess;
     const card = el("div", "quiz");
     const picks = el("div", `choices${options.some((one) => one.length > 6) ? " long" : ""}`);
     const say = el("p", "say");
     band(card, "угадайте");
     card.append(el("p", "tag", "Вопрос залу"));
     page.append(card);
-    wall(card, ask, .28);
+    wall(card, ask, quote ? .2 : .28);
+    if (quote) card.append(el("p", "cite", `«${quote}»`));
     options.forEach((option, k) => {
         const pick = el("button", "choice", option);
         pick.type = "button";

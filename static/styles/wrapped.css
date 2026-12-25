@@ -220,9 +220,11 @@ body::after {
 .told .choice.true::after { content: " ✓"; }
 .told .choice.own:not(.true) { text-decoration: line-through; animation: shake .5s ease both; }
 .say { flex: none; min-height: 1em; margin: 0; font: 900 clamp(26px, 7.2vw, 52px)/1 var(--display); font-stretch: 60%; text-transform: uppercase; }
+.cite { flex: none; margin: 0; font: italic 600 clamp(20px, 5.6vw, 32px)/1.18 var(--text); text-wrap: pretty; }
 .hint { flex: none; margin: 0 0 auto; font: italic 600 14px/1.3 var(--text); opacity: .75; }
 .told .hint { visibility: hidden; }
-.page.timed .quiz :is(.tag, .choice, .hint, .wall span) { opacity: 0; }
+.page.timed .quiz :is(.tag, .choice, .hint, .cite, .wall span) { opacity: 0; }
+.page.timed.asking .quiz .cite { opacity: 1; animation: rise 1s var(--snap) .7s both; }
 .page.timed.asking .quiz :is(.tag, .hint) { opacity: 1; animation: rise 1s var(--snap) .1s both; }
 .page.timed.asking .quiz .hint { opacity: .75; animation-delay: 1.3s; }
 .page.timed.asking .quiz .wall span { opacity: 1; animation: unfold 1.2s var(--snap) calc(.2s + var(--n) * 130ms) both; }

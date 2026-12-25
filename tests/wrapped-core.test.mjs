@@ -79,6 +79,7 @@ test("turns a fact into a guess with the real answer among the options", () => {
     const state = { stats, answers: {}, people: ["Аня", "Боря", "Вера"], results: [["bestClub", "Гроздья гнева", 3], ["bestClub", "Голос земли", 3], ["bestClub", "Машина времени", 1], ["agree", "Аня", 2]] };
     const [count, book, talk] = resolve(deck, state, [{ title: "Гроздья гнева" }, { title: "Голос земли" }, { title: "Машина времени" }, { title: "Две крепости" }, { title: "Табия тридцать два" }]);
     assert.deepEqual(count.guess, { ask: "Сколько инсайтов?", right: ["173"], options: ["90", "130", "173", "240"] });
+    assert.equal(resolve([{ kind: "quote", quote: "Старик - легенда!", guess: { ask: "Про какую книгу?", quote: "Старик - легенда!", options: ["А", "Б"], right: "Б" } }], state)[0].guess.quote, "Старик - легенда!");
     assert.deepEqual(book.guess.right, ["Гроздья гнева", "Голос земли"]);
     assert.deepEqual([...book.guess.options].sort(), ["Голос земли", "Гроздья гнева", "Две крепости", "Машина времени"]);
     assert.equal(book.tease, false);
