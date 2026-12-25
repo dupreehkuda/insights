@@ -107,7 +107,7 @@ export function resolve(deck, { results, answers, stats, people = [] }, books = 
         if (out.totals) out.totals = out.totals.map(([label, value]) => [label, fillIn(value, stats)]);
         if (out.marks) out.stamps = Object.fromEntries(out.marks.flatMap(([poll, label]) => leaders(votes[poll]).map((title) => [title, label])));
         if (out.guess && !out.poll) {
-            out.guess = { ask: fillIn(out.guess.ask, stats), right: [fillIn(out.guess.right, stats)], options: out.guess.options.map((one) => fillIn(one, stats)) };
+            out.guess = { ...out.guess, ask: fillIn(out.guess.ask, stats), right: [fillIn(out.guess.right, stats)], options: out.guess.options.map((one) => fillIn(one, stats)) };
             out.tease = false;
         }
         if (!out.poll) return out;
