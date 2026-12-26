@@ -82,11 +82,11 @@ function leaders(list = []) {
     return list.filter((one) => one[1] === list[0][1]).map((one) => one[0]);
 }
 
-function verdict(story, list, mine, pool) {
+function verdict(story, list, mine, pool, all = list) {
     const short = (answer) => story.kind === "plate" ? answer.split(": ").pop() : answer;
     const name = (answer) => story.kind === "talk" ? answer : `«${short(answer)}»`;
     const top = leaders(list);
-    const total = list.reduce((sum, one) => sum + one[1], 0);
+    const total = all.reduce((sum, one) => sum + one[1], 0);
     const shown = story.kind === "winner" || story.award ? 4 : 1;
     const each = top.length > 1 && shown > 1;
     const votes = `${each ? "По " : ""}${list[0][1]} ${plural(list[0][1], each ? "голосу" : "голос", "голоса", "голосов")} из ${total}.`;
@@ -121,7 +121,9 @@ export function resolve(deck, { results, answers, stats, people = [] }, books = 
         if (!out.poll) return out;
         if (!votes[out.poll]) return null;
         if (out.list) return { ...out, names: votes[out.poll] };
-        return verdict(out, votes[out.poll], answers[out.poll], pools[out.kind] || []);
+        if (!out.after) return verdict(out, votes[out.poll], answers[out.poll], pools[out.kind] || []);
+        const rest = votes[out.poll].filter((one) => one[1] < votes[out.poll][0][1]);
+        return rest.length && leaders(votes[out.poll]).includes(out.after) ? verdict(out, rest, null, [], votes[out.poll]) : null;
     }).filter(Boolean);
     return stories.filter((story, n) => story.kind !== "chapter" || (stories[n + 1] && stories[n + 1].kind !== "chapter"));
 }

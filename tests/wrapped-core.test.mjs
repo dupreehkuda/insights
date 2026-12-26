@@ -61,6 +61,15 @@ test("names people without quotes and keeps an empty poll section out", () => {
     assert.equal(prized.name, "Аня и Петя");
     assert.equal(prized.text, "По 2 голоса из 5.");
     assert.deepEqual(prized.top, ["Аня", "Петя"]);
+    const stars = { kind: "talk", poll: "disagree", after: "Аня", award: "Восходящая звезда", words: [] };
+    const lead = { results: [["disagree", "Аня", 3], ["disagree", "Петя", 2], ["disagree", "Вера", 2], ["disagree", "Гоша", 1]], answers: { disagree: "Петя" }, stats };
+    const next = resolve([stars], lead)[0];
+    assert.deepEqual(next.top, ["Петя", "Вера"]);
+    assert.equal(next.name, "Петя и Вера");
+    assert.equal(next.text, "По 2 голоса из 8.");
+    assert.equal(next.note, "");
+    assert.equal(resolve([stars], { ...lead, results: [["disagree", "Петя", 3], ["disagree", "Аня", 2]] }).length, 0);
+    assert.equal(resolve([stars], { ...lead, results: [["disagree", "Аня", 3]] }).length, 0);
     const many = resolve([{ kind: "winner", poll: "worst" }], { results: ["А", "Б", "В", "Г", "Д"].map((title) => ["worst", title, 1]), answers: {}, stats })[0];
     assert.deepEqual(many.top, ["А", "Б", "В", "Г"]);
     assert.equal(many.text, "По 1 голосу из 5. Столько же голосов: «Д».");
