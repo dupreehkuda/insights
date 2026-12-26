@@ -24,6 +24,7 @@ enum Fail {
     Bad,
     Full,
     Late,
+    Taken,
 }
 
 struct Player {
@@ -183,6 +184,20 @@ impl Room {
         if let Some(player) = self.players.iter_mut().find(|one| one.id == id) {
             player.name = name.to_string();
             player.seen = now;
+            return Ok(());
+        }
+        let same = |one: &&mut Player| one.name.to_lowercase() == name.to_lowercase();
+        if let Some(player) = self.players.iter_mut().find(same) {
+            if now.saturating_duration_since(player.seen) < AWAY {
+                return Err(Fail::Taken);
+            }
+            let old = std::mem::replace(&mut player.id, id);
+            player.seen = now;
+            for vote in self.ask.iter_mut().flat_map(|ask| ask.votes.iter_mut()) {
+                if vote.player == old {
+                    vote.player = id;
+                }
+            }
             return Ok(());
         }
         if self.players.len() >= PLAYERS {
@@ -443,6 +458,7 @@ fn reply<T: Serialize>(done: Result<T, Fail>) -> HttpResponse {
         Err(Fail::Bad) => HttpResponse::BadRequest().finish(),
         Err(Fail::Full) => HttpResponse::Conflict().body("full"),
         Err(Fail::Late) => HttpResponse::Conflict().body("late"),
+        Err(Fail::Taken) => HttpResponse::Conflict().body("taken"),
     }
 }
 
@@ -637,6 +653,30 @@ mod tests {
         }
         assert_eq!(room.join(Uuid::new_v4(), "Лишний", now), Err(Fail::Full));
         assert_eq!(room.join(anya, "Аня", now), Ok(()));
+    }
+
+    #[test]
+    fn gives_the_seat_to_a_new_phone_with_the_same_name_once_the_old_one_is_away() {
+        let now = Instant::now();
+        let mut room = Room::new(Uuid::new_v4(), now);
+        let (old, new) = (Uuid::new_v4(), Uuid::new_v4());
+        room.join(old, "Аня", now).unwrap();
+        room.open(form("1", &["а", "б"]), now).unwrap();
+        room.vote(old, "1", 1, after(now, 2000)).unwrap();
+        room.reveal("1", &[1]).unwrap();
+        room.open(form("2", &["в", "г"]), after(now, 3000)).unwrap();
+        room.vote(old, "2", 0, after(now, 4000)).unwrap();
+        room.view(Some(old), false, after(now, 5000));
+
+        assert_eq!(room.join(new, "аня", after(now, 19000)), Err(Fail::Taken));
+        assert_eq!(room.join(new, " аня ", after(now, 20000)), Ok(()));
+        assert_eq!(room.players.len(), 1);
+        let me = room.view(Some(new), false, after(now, 21000)).me.unwrap();
+        assert_eq!((me.name.as_str(), me.score, me.choice), ("Аня", 1, Some(0)));
+        assert!(room.view(Some(old), false, after(now, 21000)).me.is_none());
+        assert_eq!(room.join(old, "Аня", after(now, 22000)), Err(Fail::Taken));
+        room.reveal("2", &[0]).unwrap();
+        assert_eq!(room.players[0].score, 2);
     }
 
     #[test]
