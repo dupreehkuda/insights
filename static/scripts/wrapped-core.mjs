@@ -43,7 +43,8 @@ export function lasts(story) {
     const said = [story.tease ? "" : story.setup, story.title, story.text, story.note, story.quote, story.by].join("").length;
     const rows = (story.names || story.notes || []).length;
     const extra = { card: 6, receipt: 5, credits: 3, winner: 2 }[story.kind] || 0;
-    return Math.max(story.time || 0, beatOf(story) + Math.max(9, 5 + said / 14 + rows * .3) + extra);
+    const host = story.host ? beatOf(story) + story.host.time + 2.6 : 0;
+    return Math.max(story.time || 0, host, beatOf(story) + Math.max(9, 5 + said / 14 + rows * .3) + extra);
 }
 
 const fold = (text) => text.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();

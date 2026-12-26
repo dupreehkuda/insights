@@ -128,6 +128,23 @@ test("ducks under a question, rings the cues and comes back on the reveal", (t) 
     assert.deepEqual(live().filter((one) => one.startsWith("m0")), ["m0@1"]);
 });
 
+test("drops under the host within half a second and comes back when he stops", (t) => {
+    const { cue, wait, live } = room(t);
+    soundtrack({ tracks: ["m0"] }, (name) => name, true);
+    wait();
+    cue("talk", { on: true });
+    wait(400);
+    assert.deepEqual(live(), ["m0@0.12"]);
+    cue("talk", { on: false });
+    wait();
+    assert.deepEqual(live(), ["m0@1"]);
+    cue("talk", { on: true });
+    wait(400);
+    cue("page", { chapter: 0 });
+    wait();
+    assert.deepEqual(live(), ["m0@1"]);
+});
+
 test("switches tracks without a fade where the volume cannot be set", (t) => {
     const { cue, live } = room(t, true);
     soundtrack({ tracks: ["m0", "m1"] }, (name) => name, true);

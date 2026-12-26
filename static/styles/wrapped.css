@@ -289,6 +289,17 @@ body::after {
 .timed :is(.num, .label) { translate: calc(var(--tx, 0) * 6px) calc(var(--ty, 0) * 4px); }
 .film { background: var(--paper); }
 .film video { filter: grayscale(1) contrast(1.12); mix-blend-mode: normal; }
+
+.cameo { position: absolute; right: calc(9px + 2.2vh); bottom: 12vh; z-index: 2; width: max(calc(var(--right) - 5vh), 30vh); margin: 0; border: 3px solid var(--paper); background: var(--ink); color: var(--paper); box-shadow: 10px 10px 0 var(--accent); }
+.cameo video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 34% 50%; pointer-events: none; }
+.cameo figcaption { min-height: 4.4em; padding: .5em .7em .6em; font: 600 clamp(15px, 2.6vh, 32px)/1.22 var(--text); text-wrap: balance; }
+.page.timed:not(.live) .cameo { opacity: 0; }
+.live .cameo { animation: pop .6s var(--spring) calc(var(--beat) + 1.4s) both; }
+.live .cameo.off { animation: bow .5s var(--sway) forwards; }
+@keyframes bow { to { opacity: 0; scale: .84; } }
+@media (max-aspect-ratio: 1/1) {
+    .cameo { right: var(--right); bottom: calc(var(--base) + 44px); width: 52vw; }
+}
 .seal {
     position: absolute;
     right: calc(var(--right) + 6px);

@@ -76,6 +76,8 @@ test("keeps a screen up for as long as its text takes to read", () => {
     assert.equal(lasts({ kind: "quote", quote: "Бабай", by: "Самый короткий инсайт года", time: 6.5 }), short);
     assert.equal(lasts({ kind: "card", time: 30 }), 30);
     assert.equal(lasts({ kind: "card", setup: "Весь год на одной карточке", time: 12 }), 16);
+    assert.equal(lasts({ kind: "chapter", title: "в которой голосуете вы", host: { time: 12 } }), 14.9);
+    assert.equal(lasts({ kind: "chapter", title: "в которой голосуете вы", host: { time: 3 } }), 9.3);
 });
 
 test("turns a fact into a guess with the real answer among the options", () => {
