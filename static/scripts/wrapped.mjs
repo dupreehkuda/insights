@@ -1111,8 +1111,19 @@ function lobby(box) {
         draw(room.state);
     };
     const quit = room.watch(draw);
+    let mending = false;
+    const mend = setInterval(async () => {
+        if (room.alive || mending) return;
+        mending = true;
+        if (await room.open()) {
+            fill();
+            room.pace(true);
+        }
+        mending = false;
+    }, 2000);
     const leave = () => {
         document.removeEventListener("keydown", enter);
+        clearInterval(mend);
         quit();
         launch(box);
     };
