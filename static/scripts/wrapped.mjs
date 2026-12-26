@@ -114,6 +114,37 @@ function bubbles(words) {
     return chat;
 }
 
+function cameo(page, host) {
+    const box = el("figure", "cameo");
+    const video = el("video");
+    const line = el("figcaption");
+    const track = video.addTextTrack("subtitles", "Русский", "ru");
+    video.src = media(host.clip);
+    video.playsInline = true;
+    video.preload = "auto";
+    track.mode = "hidden";
+    for (const [from, to, text] of host.lines) track.addCue(new VTTCue(from, to, text));
+    track.addEventListener("cuechange", () => { line.textContent = track.activeCues[0]?.text || ""; });
+    box.addEventListener("animationstart", (e) => {
+        if (e.animationName !== "pop" || !page.classList.contains("live")) return;
+        box.classList.remove("off");
+        video.muted = muted;
+        video.currentTime = 0;
+        video.play().catch(() => {
+            video.muted = true;
+            video.play().catch(() => {});
+        });
+        cue("talk", { on: true });
+    });
+    video.addEventListener("ended", () => {
+        box.classList.add("off");
+        cue("talk", { on: false });
+    });
+    video.addEventListener("error", () => box.remove());
+    box.append(video, line);
+    page.append(box);
+}
+
 function say(text) {
     notice.textContent = text;
     notice.hidden = !text;
@@ -780,6 +811,7 @@ function prepare(n) {
     band(page, `№ ${n + 1}`);
     if (story.setup && !story.tease) page.append(el("h2", "lead", story.setup));
     kinds[story.kind](page, story);
+    if (story.host) cameo(page, story.host);
     if (story.note) page.append(el("p", "mine", story.note));
     if (story.guess && !told.has(story)) quiz(page, story);
     if (!story.tease) return;
@@ -946,7 +978,7 @@ function start(n) {
     pages[n].classList.add("live");
     stage?.show(sets.get(pages[n]), pages[n]);
     for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(deck[n]));
-    pages[n].querySelector("video")?.play().catch(() => {});
+    pages[n].querySelector(".window video")?.play().catch(() => {});
     if (!tally) return;
     const best = crowned && room.state.players[0];
     tally.hidden = !score.all && !best;
@@ -957,6 +989,7 @@ function activate(n) {
     if (n === at || n < 0) return;
     const old = pages[at];
     const story = deck[n];
+    old?.querySelector(".cameo video")?.pause();
     at = n;
     cue("page", { n, kind: story.kind, hue: story.hue, chapter: deck.slice(0, n + 1).filter((item) => item.kind === "chapter").length });
     if (timed) {
@@ -1048,6 +1081,7 @@ function gear() {
                 setting("sound", on);
                 muted = !on;
                 sound?.mute(muted);
+                for (const video of feed.querySelectorAll(".cameo video")) video.muted = muted;
             }),
             flip("Голосование с телефонов", now.room, (on) => {
                 setting("room", on);
@@ -1175,9 +1209,10 @@ function invite() {
 function pause(on, away = false) {
     if (away) sound?.hold(on);
     root.classList.toggle("paused", on);
-    const video = pages[at]?.querySelector("video");
-    if (video && on) video.pause();
-    if (video && !on) video.play().catch(() => {});
+    for (const video of pages[at]?.querySelectorAll("video") || []) {
+        if (on) video.pause();
+        else if (video.loop || (video.currentTime > 0 && !video.ended)) video.play().catch(() => {});
+    }
 }
 
 function locate() {

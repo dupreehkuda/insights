@@ -3,6 +3,7 @@ import { settings } from "./wrapped-settings.mjs";
 const FADE = 1500;
 const STEP = 40;
 const DUCK = .3;
+const HUSH = .12;
 const GAP = 300;
 
 export function soundtrack(music, media, loud) {
@@ -18,6 +19,7 @@ export function soundtrack(music, media, loud) {
     let quiet = !settings().sound;
     let held = false;
     let asking = false;
+    let talking = false;
     let timer = 0;
     let voted = -GAP;
     probe.volume = .5;
@@ -37,9 +39,10 @@ export function soundtrack(music, media, loud) {
         const turn = want && want !== now.dataset.file;
         let busy = false;
         for (const one of decks) {
-            const to = one !== now ? 0 : asking ? DUCK : 1;
+            const to = one !== now ? 0 : talking ? HUSH : asking ? DUCK : 1;
             const gap = to - one.volume;
-            if (!fixed && gap) one.volume = Math.abs(gap) > STEP / FADE ? one.volume + Math.sign(gap) * STEP / FADE : to;
+            const pace = (talking ? 5 : 1) * STEP / FADE;
+            if (!fixed && gap) one.volume = Math.abs(gap) > pace ? one.volume + Math.sign(gap) * pace : to;
             if (!fixed && one.volume !== to) busy = true;
             else if (one !== now && !one.paused) one.pause();
         }
@@ -87,9 +90,11 @@ export function soundtrack(music, media, loud) {
         const { name } = detail;
         if (name === "page") {
             asking = false;
+            talking = false;
             chapter = detail.chapter;
         }
         if (name === "ask") asking = true;
+        if (name === "talk") talking = detail.on;
         if (name === "reveal") {
             asking = false;
             ring(detail.hit === false ? "miss" : "reveal");
