@@ -36,9 +36,9 @@ const media = (name) => content.base + name;
 const tones = ["sun", "paper", "sea", "jam", "rose"];
 const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 const timed = !!state.results;
-const who = { look: "b", hue: "rose", ask: { id: "me", title: "Кто вы?", people: state.people }, note: "Имя нужно, чтобы никто не ответил дважды: пунктиром отмечены те, кто уже ответил. Кто как ответил, не увидит никто — в итогах только общий счёт." };
+const who = { look: "b", hue: "rose", ask: { id: "me", title: "Кто вы?", people: state.people }, note: "Имя нужно, чтобы никто не ответил дважды: пунктиром отмечены те, кто уже ответил. Кто как ответил, не увидит никто." };
 const survey = [
-    { look: "c", hue: "sun", title: "Чем запомнился 2026", text: `${content.books.length} книг, ${dishes.length} блюд и один проектор. Ответьте на ${asks.length} ${plural(asks.length, "вопрос", "вопроса", "вопросов")} — из ответов соберутся итоги года.`, action: "Начать опрос", shelf: true },
+    { look: "c", hue: "sun", title: "Чем запомнился 2026", text: `${content.books.length} книг, ${dishes.length} блюд и один проектор. Ответьте на ${asks.length} ${plural(asks.length, "вопрос", "вопроса", "вопросов")}.`, action: "Начать опрос", shelf: true },
     who,
     ...asks.map((ask, n) => ({ look: "b", hue: ["sun", "sea", "jam", "rose"][n % 4], ask })),
     { look: "c", hue: "sun", done: true },
@@ -832,8 +832,8 @@ async function send() {
 
 function wrapUp() {
     const left = asks.filter((ask) => !answers[ask.id]);
-    if (!left.length) return { title: "Ответы записаны", text: "Их можно менять, пока итоги не открыты. Когда откроются, эта же ссылка покажет итоги года." };
-    return { title: "Почти всё", text: `Без ответа ${plural(left.length, "остался", "остались", "осталось")} ${left.length} ${plural(left.length, "вопрос", "вопроса", "вопросов")}. Итоги соберутся и так, но с вашим голосом они точнее.`, action: "Вернуться к пропущенному", to: left[0] };
+    if (!left.length) return { title: "Ответы записаны", text: "Спасибо. Поменять ответы можно по этой же ссылке." };
+    return { title: "Почти всё", text: `Без ответа ${plural(left.length, "остался", "остались", "осталось")} ${left.length} ${plural(left.length, "вопрос", "вопроса", "вопросов")}.`, action: "Вернуться к пропущенному", to: left[0] };
 }
 
 function options(box, story) {
