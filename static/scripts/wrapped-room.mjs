@@ -35,7 +35,7 @@ async function call(method, path, body) {
     try {
         const res = await fetch(hall + path, { method, signal: cut.signal, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
         if (res.status === 404) lost = true;
-        return { status: res.status, body: res.ok ? await res.json() : null };
+        return { status: res.status, body: res.ok ? await res.json() : null, why: res.ok ? "" : await res.text() };
     } catch {
         return { status: 0, body: null };
     } finally {
@@ -71,7 +71,7 @@ async function join(as) {
     joining = true;
     const got = await call("POST", "/players", { player, name: as });
     joining = false;
-    trouble = got.body ? "" : got.status === 409 ? "В комнате не осталось мест." : got.status === 400 ? "Имя должно быть от 1 до 24 знаков." : "Не получилось войти. Попробуйте ещё раз.";
+    trouble = got.body ? "" : got.why === "taken" ? "Это имя уже в игре на другом телефоне. Если вас выкинуло, войдите ещё раз через 15 секунд. Иначе выберите другое имя." : got.status === 409 ? "В комнате не осталось мест." : got.status === 400 ? "Имя должно быть от 1 до 24 знаков." : "Не получилось войти. Попробуйте ещё раз.";
     if (got.status === 400 || got.status === 409) name = "";
     if (!got.body) return draw(true);
     localStorage.setItem("wrappedPlayerName", (name = as));
@@ -177,7 +177,7 @@ const screens = {
             awake();
             if (input.value.trim()) join(input.value.trim());
         });
-        box.append(shout("Кто вы?"), el("p", "lede", trouble || "Имя появится на большом экране, счёт — тоже."), chips, form);
+        box.append(shout("Кто вы?"), el("p", "lede", trouble || "Имя появится на большом экране, счёт — тоже."), chips, form, ...(taken.length ? [el("p", "tab", "Уже играли? Введите то же имя — счёт вернётся")] : []));
     },
     wait(me) {
         const beacon = el("div", "beacon");
