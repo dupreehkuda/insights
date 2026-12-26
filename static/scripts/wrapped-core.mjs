@@ -42,7 +42,7 @@ export function beatOf(story) {
 export function lasts(story) {
     const said = [story.tease ? "" : story.setup, story.title, story.text, story.note, story.quote, story.by].join("").length;
     const rows = (story.names || story.notes || []).length;
-    const extra = { card: 6, receipt: 5, credits: 3 }[story.kind] || 0;
+    const extra = { card: 6, receipt: 5, credits: 3, winner: 2 }[story.kind] || 0;
     return Math.max(story.time || 0, beatOf(story) + Math.max(9, 5 + said / 14 + rows * .3) + extra);
 }
 
@@ -86,15 +86,17 @@ function verdict(story, list, mine, pool) {
     const name = (answer) => story.kind === "talk" ? answer : `«${short(answer)}»`;
     const top = leaders(list);
     const total = list.reduce((sum, one) => sum + one[1], 0);
-    const votes = `${list[0][1]} ${plural(list[0][1], "голос", "голоса", "голосов")} из ${total}.`;
-    const tie = top.length > 1 ? ` Столько же голосов: ${top.slice(1).map(name).join(", ")}.` : "";
+    const shown = story.kind === "winner" || story.award ? 4 : 1;
+    const each = top.length > 1 && shown > 1;
+    const votes = `${each ? "По " : ""}${list[0][1]} ${plural(list[0][1], each ? "голосу" : "голос", "голоса", "голосов")} из ${total}.`;
+    const tie = top.length > shown ? ` Столько же голосов: ${top.slice(shown).map(name).join(", ")}.` : "";
     const own = !mine ? "" : top.some((one) => fold(one) === fold(mine)) ? "Ваш голос тоже здесь." : `Ваш голос: ${name(mine)}.`;
-    const out = { ...story, text: votes + tie, note: own };
+    const out = { ...story, text: votes + tie, note: own, top: top.slice(0, shown) };
     const picks = [...new Set([...list.map((one) => short(one[0])), ...pool])].slice(0, 4);
     out.guess = story.guess && picks.length > 1 ? { ask: story.guess.ask, right: top.map(short), options: mixed(picks, story.poll) } : null;
     out.tease = story.tease && !out.guess;
     if (story.kind === "winner") out.book = top[0];
-    if (story.kind === "talk") out.name = top[0];
+    if (story.kind === "talk") out.name = new Intl.ListFormat("ru").format(out.top);
     if (story.kind === "plate") {
         out.dish = short(top[0]);
         out.text = `Из меню к книге «${top[0].split(": ")[0]}». ${out.text}`;

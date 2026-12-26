@@ -38,7 +38,8 @@ test("builds the result screens from votes and drops the ones nobody answered", 
 
     assert.deepEqual(out.map((story) => story.title || story.poll || story.kind), ["I", "bestClub", "III", "dish", "hero", "card", "hours"]);
     assert.equal(out[1].book, "Гроздья гнева");
-    assert.equal(out[1].text, "3 голоса из 7. Столько же голосов: «Голос земли».");
+    assert.equal(out[1].text, "По 3 голоса из 7.");
+    assert.deepEqual(out[1].top, ["Гроздья гнева", "Голос земли"]);
     assert.equal(out[1].note, "Ваш голос: «Табия».");
     assert.equal(out[3].dish, "Тарт с земляникой");
     assert.equal(out[3].text, "Из меню к книге «Голос земли». 2 голоса из 3.");
@@ -56,6 +57,13 @@ test("names people without quotes and keeps an empty poll section out", () => {
     assert.equal(out[1].name, "Аня");
     assert.equal(out[1].text, "1 голос из 2. Столько же голосов: Петя.");
     assert.equal(out[1].note, "");
+    const prized = resolve([{ kind: "talk", poll: "disagree", award: "Оппонент года" }], { results: [["disagree", "Аня", 2], ["disagree", "Петя", 2], ["disagree", "Вера", 1]], answers: {}, stats })[0];
+    assert.equal(prized.name, "Аня и Петя");
+    assert.equal(prized.text, "По 2 голоса из 5.");
+    assert.deepEqual(prized.top, ["Аня", "Петя"]);
+    const many = resolve([{ kind: "winner", poll: "worst" }], { results: ["А", "Б", "В", "Г", "Д"].map((title) => ["worst", title, 1]), answers: {}, stats })[0];
+    assert.deepEqual(many.top, ["А", "Б", "В", "Г"]);
+    assert.equal(many.text, "По 1 голосу из 5. Столько же голосов: «Д».");
 });
 
 test("keeps a screen up for as long as its text takes to read", () => {
@@ -64,7 +72,7 @@ test("keeps a screen up for as long as its text takes to read", () => {
     const reveal = lasts({ kind: "winner", tease: true, setup: "Одну книгу вы назвали любимой чаще остальных", title: "Книга года", text: "4 голоса из 7." });
     assert.equal(short, 9.3);
     assert.ok(long > short + 6 && long < 20);
-    assert.equal(reveal, 13.5);
+    assert.equal(reveal, 15.5);
     assert.equal(lasts({ kind: "quote", quote: "Бабай", by: "Самый короткий инсайт года", time: 6.5 }), short);
     assert.equal(lasts({ kind: "card", time: 30 }), 30);
     assert.equal(lasts({ kind: "card", setup: "Весь год на одной карточке", time: 12 }), 16);
