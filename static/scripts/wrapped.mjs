@@ -78,6 +78,10 @@ function dress(stories) {
     });
 }
 
+function prized(story) {
+    return deck.filter((one) => one.kind === "winner" || one.award).indexOf(story);
+}
+
 function art(cls, markup) {
     const box = el("span", cls);
     box.innerHTML = markup;
@@ -509,7 +513,7 @@ const kinds = {
     },
     winner(page, story) {
         const author = content.books.find((book) => book.title === story.book).author;
-        const box = scene(page, "winner", { ...story, title: story.book, author }) || el("div", "prize");
+        const box = scene(page, "winner", { ...story, title: story.book, author, award: story.title, tint: prized(story) }) || el("div", "prize");
         const tome = el("figure", `tome${story.fall ? " off" : ""}`);
         tome.append(el("em", "", author), el("strong", "", story.book));
         if (story.seal) tome.append(seal(...story.seal));
@@ -546,8 +550,8 @@ const kinds = {
         if (story.text) page.append(el("p", "note", story.text));
     },
     talk(page, story) {
-        page.append(scene(page, "talk", story) || bubbles(story.words));
-        wall(page, story.name, .2, "h1");
+        page.append(scene(page, "talk", { ...story, tint: prized(story) }) || bubbles(story.words));
+        wall(page, story.name, .2, "h1").style.setProperty("--d", story.award && sets.has(page) ? `${2.25 + story.top.length * .45}s` : "0s");
         page.append(el("p", "note", story.text));
     },
     card(page, story) {
