@@ -1126,6 +1126,7 @@ function lobby(box) {
     anew.addEventListener("click", () => room.open(true).then((ok) => ok && fill()));
     hall.append(el("p", "text", "Наведите камеру на код. Вопросы придут на телефон — отвечать будет весь зал."), head, crew, go, anew);
     document.addEventListener("keydown", enter);
+    if (room.state.phase !== "lobby") room.lobby();
     room.pace(true);
 }
 

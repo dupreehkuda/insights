@@ -289,6 +289,11 @@ impl Room {
         Ok(())
     }
 
+    fn lobby(&mut self) {
+        self.ask = None;
+        self.over = false;
+    }
+
     fn board(&self) -> Vec<&Player> {
         let mut list: Vec<&Player> = self.players.iter().collect();
         list.sort_by_key(|one| (Reverse(one.score), one.spent));
@@ -547,6 +552,20 @@ async fn finish_room(
     }))
 }
 
+#[put("/{code}/lobby")]
+async fn lobby_room(
+    rooms: web::Data<Rooms>,
+    path: web::Path<(Uuid, String)>,
+    form: web::Json<HostForm>,
+) -> HttpResponse {
+    let (wrapped_id, code) = path.into_inner();
+    let now = Instant::now();
+    reply(rooms.with(wrapped_id, &code, now, |room| {
+        room.host(form.secret, now)?.lobby();
+        Ok(room.view(None, true, now))
+    }))
+}
+
 #[get("/room/{code}")]
 async fn short(rooms: web::Data<Rooms>, code: web::Path<String>) -> HttpResponse {
     let code = code.into_inner().to_uppercase();
@@ -570,6 +589,7 @@ pub fn routes() -> Scope {
         .service(open_ask)
         .service(reveal_ask)
         .service(finish_room)
+        .service(lobby_room)
 }
 
 #[cfg(test)]
@@ -757,6 +777,31 @@ mod tests {
             0
         );
         assert_eq!(room.players[0].score, 0);
+    }
+
+    #[test]
+    fn returns_to_the_lobby_with_the_scores_and_without_the_open_question() {
+        let now = Instant::now();
+        let mut room = Room::new(Uuid::new_v4(), now);
+        let anya = Uuid::new_v4();
+        room.join(anya, "Аня", now).unwrap();
+        room.open(form("1", &["а", "б"]), now).unwrap();
+        room.vote(anya, "1", 1, after(now, 2000)).unwrap();
+        room.reveal("1", &[1]).unwrap();
+        room.open(form("2", &["в", "г"]), after(now, 9000)).unwrap();
+        room.vote(anya, "2", 0, after(now, 11000)).unwrap();
+        room.over = true;
+
+        room.lobby();
+        let phone = room.view(Some(anya), false, after(now, 60000));
+        assert_eq!((phone.phase, phone.ask.is_none()), ("lobby", true));
+        assert_eq!(phone.me.unwrap().score, 1);
+        assert_eq!(phone.done, ["1"]);
+
+        room.open(form("2", &["в", "г"]), after(now, 70000))
+            .unwrap();
+        let ask = room.view(None, true, after(now, 71000)).ask.unwrap();
+        assert_eq!((ask.answered, ask.left), (0, 19000));
     }
 
     #[test]
