@@ -68,21 +68,19 @@ function grain(g, w, h) {
     }
 }
 
-function room() {
+function room(sky = [.42, .42, .45], lights = [[22, 10, 0, 20, 6, 5.5], [8, 16, -22, 6, 8, 3.4], [5, 18, 22, 4, -6, 2.4], [12, 5, 0, 3, 24, 2]]) {
     const scene = new T.Scene();
-    const panel = (w, h, x, y, z, power) => {
+    scene.add(new T.Mesh(new T.SphereGeometry(30, 24, 12), new T.MeshBasicMaterial({ color: new T.Color(...sky), side: T.BackSide })));
+    for (const [w, h, x, y, z, power] of lights) {
         const mesh = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(power, power, power), side: T.DoubleSide }));
         mesh.position.set(x, y, z);
         mesh.lookAt(0, 0, 0);
         scene.add(mesh);
-    };
-    scene.add(new T.Mesh(new T.SphereGeometry(30, 24, 12), new T.MeshBasicMaterial({ color: new T.Color(.42, .42, .45), side: T.BackSide })));
-    panel(22, 10, 0, 20, 6, 5.5);
-    panel(8, 16, -22, 6, 8, 3.4);
-    panel(5, 18, 22, 4, -6, 2.4);
-    panel(12, 5, 0, 3, 24, 2);
+    }
     return scene;
 }
+
+let lamps = null;
 
 function base(tone, { wall = false, reach = 5, shade = .3, night = false } = {}) {
     const scene = new T.Scene();
@@ -803,89 +801,190 @@ function slab(w, h, d, r) {
     for (let n = 0; n < spots.count; n++) {
         const at = [spots.getX(n), spots.getY(n), spots.getZ(n)];
         const dir = new T.Vector3(...at.map((x, k) => (Math.abs(x) < half[k] - 1e-4 ? 0 : Math.sign(x)))).normalize();
-        const [x, y, z] = at.map((one, k) => Math.sign(one) * (half[k] - r) + dir.getComponent(k) * r);
-        spots.setXYZ(n, x, y, z);
+        spots.setXYZ(n, ...at.map((one, k) => Math.sign(one) * (half[k] - r) + dir.getComponent(k) * r));
         form.attributes.normal.setXYZ(n, dir.x, dir.y, dir.z);
-        form.attributes.uv.setXY(n, [-z / d, z / d, x / w, x / w, x / w, -x / w][Math.floor(n / 16)] + .5, y / h + .5);
     }
     return form;
 }
 
+const glassHead = `
+uniform sampler2D glassMask;
+uniform vec3 glassA;
+uniform vec3 glassB;
+uniform vec3 glassHalf;
+uniform float glassShine;
+varying vec3 vGlassAt;
+varying vec3 vGlassRay;
+varying vec3 vGlassSide;
+`;
+
+const glassBody = `
+#include <emissivemap_fragment>
+float glassInk = 0.;
+{
+    vec3 side = normalize(vGlassSide);
+    vec3 from = vGlassAt;
+    vec3 way = refract(normalize(vGlassRay), side, 1. / 1.49);
+    float turn = smoothstep(.15, .85, abs(side.x));
+    float base = 1. - smoothstep(0., .6, from.y / (2. * glassHalf.y) + .5);
+    vec3 hue = max(mix(mix(glassA, glassB, turn), mix(glassB, glassA, turn), .4 * base), vec3(.003));
+    vec3 tint = vec3(1.);
+    vec3 lit = vec3(0.);
+    for (int n = 0; n < 4; n++) {
+        vec3 aim = vec3(way.x < 0. ? -1. : 1., way.y < 0. ? -1. : 1., way.z < 0. ? -1. : 1.);
+        vec3 reach = (aim * glassHalf - from) / (aim * max(abs(way), vec3(1e-4)));
+        float far = max(min(reach.x, min(reach.y, reach.z)), 0.);
+        vec3 wall = far == reach.x ? vec3(aim.x, 0., 0.) : far == reach.y ? vec3(0., aim.y, 0.) : vec3(0., 0., aim.z);
+        vec3 to = from + way * far;
+        vec3 near = abs(to) / glassHalf;
+        vec2 spot = to.xy / (2. * glassHalf.xy) + .5;
+        float high = (from.y + to.y) * .25 / glassHalf.y + .5;
+        float lean = dot(way, wall);
+        tint *= pow(hue, vec3(far / (2. * glassHalf.z) * mix(.55, 2.3, smoothstep(.05, .95, high))));
+        if (wall.z < -.5) tint *= 1. - .22 * textureLod(glassMask, spot, 3.5).r;
+        if (wall.z > .5 && textureLod(glassMask, spot, 1.).r > .45) {
+            lit = tint * 1.1;
+            break;
+        }
+        if (n == 3 || 1. - lean * lean < .45) {
+            float edge = smoothstep(.94, 1., near.x + near.y + near.z - max(near.x, max(near.y, near.z)) - min(near.x, min(near.y, near.z)));
+            lit = tint * (mix(1.15, .9, smoothstep(0., .5, to.y / (2. * glassHalf.y) + .5)) + edge * .7);
+            break;
+        }
+        way = reflect(way, wall);
+        from = to;
+    }
+    vec2 spot = vGlassAt.xy / (2. * glassHalf.xy) + .5;
+    vec4 mark = texture2D(glassMask, spot);
+    float face = smoothstep(.6, .9, side.z);
+    float sweep = exp(-pow((spot.x + spot.y * .35 - glassShine) / .07, 2.)) * face;
+    glassInk = mark.r * face;
+    diffuseColor.rgb = vec3(glassInk);
+    totalEmissiveRadiance = lit * (1. - glassInk) + glassInk * .22 + mark.g * face * vec3(6., 3.2, 1.2) + sweep * .8;
+}
+`;
+
+function glass(mask, a, b, w, h) {
+    const marks = { glassMask: { value: mask }, glassA: { value: new T.Color(a) }, glassB: { value: new T.Color(b) }, glassHalf: { value: new T.Vector3(w / 2, h / 2, w / 2) }, glassShine: { value: -1 } };
+    const skin = new T.MeshPhysicalMaterial({ color: "#000", roughness: 1, specularIntensity: 0, clearcoat: 1, clearcoatRoughness: .07, envMap: lamps });
+    skin.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, marks);
+        shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nvarying vec3 vGlassAt;\nvarying vec3 vGlassRay;\nvarying vec3 vGlassSide;")
+            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlassAt = position;\nvGlassRay = position - (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz;\nvGlassSide = normal;");
+        shader.fragmentShader = shader.fragmentShader
+            .replace("#include <common>", `#include <common>${glassHead}`)
+            .replace("#include <emissivemap_fragment>", glassBody)
+            .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.clearcoat *= 1. - glassInk;");
+    };
+    skin.userData = marks;
+    return skin;
+}
+
 const tints = [["sun", "sea"], ["jam", "rose"], ["sea", "sun"], ["rose", "jam"], ["jam", "sun"], ["sea", "rose"]];
+
+const ember = paint(32, 32, (g) => {
+    const fade = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    fade.addColorStop(.2, "#fff");
+    fade.addColorStop(1, "rgba(255, 255, 255, 0)");
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 32, 32);
+});
 
 function prize(name, award, tint, tone, { w, h, x, from, turn = -.38 }) {
     const pair = tints[tint % tints.length].map((key) => tone[key]);
     const [a, b] = pair[0] === tone.field ? [pair[1], pair[0]] : pair;
     const [cw, ch] = [400, Math.round(400 * h / w)];
-    const deep = (color) => `#${new T.Color(color).offsetHSL(0, .12, -.24).getHexString()}`;
-    const fill = (g, gw, gh, stops, lean) => {
-        const fall = g.createLinearGradient(0, 0, gw * lean, gh);
-        const rim = g.createLinearGradient(0, 0, gw, 0);
-        stops.forEach((color, n) => fall.addColorStop(n / (stops.length - 1), color));
-        g.fillStyle = fall;
-        g.fillRect(0, 0, gw, gh);
-        for (const [x, power] of [[0, .3], [.07, 0], [.93, 0], [1, .3]]) rim.addColorStop(x, `rgba(255, 255, 255, ${power})`);
-        g.fillStyle = rim;
-        g.fillRect(0, 0, gw, gh);
-        const gloss = g.createLinearGradient(0, 0, gw, gw * .9);
-        for (const [x, power] of [[0, .22], [.42, .05], [.43, 0], [1, 0]]) gloss.addColorStop(x, `rgba(255, 255, 255, ${power})`);
-        g.fillStyle = gloss;
-        g.fillRect(0, 0, gw, gh);
-    };
-    const ground = (g, gw, gh) => fill(g, gw, gh, [deep(a), a, mix(b, tone.paper, .25)], .45);
     const span = { top: ch * .1 };
-    const ink = paint(cw, ch, (g) => {
-        g.fillStyle = "#fff";
+    const art = (color) => paint(cw, ch, (g) => {
+        g.fillStyle = color;
         const rule = write(g, name.toUpperCase(), { font: caps, size: cw * .36, room: cw * .78, tall: ch * .34, x: cw * .11, y: span.top, gap: .96, narrow: name.length > 18 ? .6 : .74 }) + ch * .022;
         g.fillRect(cw * .11, rule, cw * .5, 4);
         span.low = write(g, award.toUpperCase(), { font: caps.replace(900, 600), size: cw * .105, room: cw * .78, tall: ch * .12, x: cw * .11, y: rule + ch * .032, gap: 1.12, narrow: .86 }) + 4;
         write(g, "КНИЖНЫЙ КЛУБ 2026", { font: caps, size: cw * .052, room: cw * .78, tall: ch * .03, x: cw * .11, y: ch * .94 });
     }).image;
+    const [ink, heat] = [art("#f00"), art("#0f0")];
     const board = document.createElement("canvas");
     const pen = board.getContext("2d");
-    const face = new T.CanvasTexture(board);
-    const coat = { roughness: .22, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: 1.7, emissive: "#fff", emissiveIntensity: .16, sheen: .5, sheenRoughness: .35, sheenColor: "#fff" };
-    const skin = (map) => new T.MeshPhysicalMaterial({ ...coat, map, emissiveMap: map });
-    const side = skin(paint(64, 256, (g, gw, gh) => fill(g, gw, gh, [deep(b), mix(b, a, .35), mix(a, tone.paper, .35)], 0)));
-    const lid = new T.MeshPhysicalMaterial({ ...coat, color: mix(a, "#fff", .7), emissive: mix(a, "#fff", .7), emissiveIntensity: .3, roughness: .05 });
-    const block = cast(new T.Mesh(slab(w, h, w, .035), [side, side, lid, lid, skin(face), skin(paint(64, 192, ground))]));
+    const mask = new T.CanvasTexture(board);
+    const skin = glass(mask, a, b, w, h);
+    const block = cast(new T.Mesh(slab(w, h, w, .035), skin));
     const spark = new T.Mesh(new T.SphereGeometry(.03, 12, 8), new T.MeshBasicMaterial({ color: new T.Color(10, 7, 4) }));
+    const glow = new T.Mesh(new T.PlaneGeometry(w * 1.8, h * 1.1), new T.MeshBasicMaterial({
+        transparent: true, depthWrite: false,
+        map: paint(64, 128, (g, gw, gh) => {
+            const blob = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+            const fall = g.createLinearGradient(0, 0, 0, gh);
+            blob.addColorStop(.25, "#fff");
+            blob.addColorStop(1, "rgba(255, 255, 255, 0)");
+            fall.addColorStop(0, a);
+            fall.addColorStop(1, mix(a, b, .6));
+            g.setTransform(gw / 2, 0, 0, gh / 2, gw / 2, gh / 2);
+            g.fillStyle = blob;
+            g.fillRect(-1, -1, 2, 2);
+            g.setTransform(1, 0, 0, 1, 0, 0);
+            g.globalCompositeOperation = "source-in";
+            g.fillStyle = fall;
+            g.fillRect(0, 0, gw, gh);
+        }),
+    }));
+    const fly = new Float32Array(16 * 3);
+    const bits = new T.Points(new T.BufferGeometry(), new T.PointsMaterial({ map: ember, color: new T.Color(8, 4.4, 1.6), size: .13, transparent: true, depthWrite: false }));
     const rig = new T.Group();
+    const all = new T.Group();
+    const line = (k) => (.5 - (span.top + (span.low - span.top) * k) / ch) * h;
+    const sweep = (u) => (Math.abs((u * 5) % 2 - 1) * .78 - .39) * w;
     let drawn = -1;
     board.width = cw;
     board.height = ch;
-    face.colorSpace = T.SRGBColorSpace;
-    face.anisotropy = 8;
-    rig.add(block, spark);
+    mask.anisotropy = 8;
+    bits.geometry.setAttribute("position", new T.BufferAttribute(fly, 3));
+    bits.frustumCulled = false;
+    rig.add(block, spark, bits);
+    all.add(glow, rig);
     const etch = (k) => {
-        const line = span.top + (span.low - span.top) * k;
-        ground(pen, cw, ch);
-        pen.shadowColor = "rgba(0, 0, 0, .28)";
-        pen.shadowOffsetY = 2;
-        pen.shadowBlur = 3;
-        if (k > 0) pen.drawImage(ink, 0, 0, cw, line, 0, 0, cw, line);
+        const at = span.top + (span.low - span.top) * k;
+        pen.globalCompositeOperation = "source-over";
+        pen.fillStyle = "#000";
+        pen.fillRect(0, 0, cw, ch);
+        pen.globalCompositeOperation = "lighter";
+        if (k > 0) pen.drawImage(ink, 0, 0, cw, at, 0, 0, cw, at);
         pen.drawImage(ink, 0, ch * .9, cw, ch * .1, 0, ch * .9, cw, ch * .1);
-        pen.shadowColor = "transparent";
         if (k > 0 && k < 1) {
-            pen.fillStyle = "rgba(255, 240, 210, .85)";
-            pen.fillRect(cw * .08, line - 1, cw * .84, 2);
+            pen.globalAlpha = .25;
+            for (const back of [64, 48, 32, 16]) pen.drawImage(heat, 0, Math.max(at - back, 0), cw, Math.min(back, at), 0, Math.max(at - back, 0), cw, Math.min(back, at));
+            pen.globalAlpha = 1;
+            pen.fillStyle = "#0f0";
+            pen.fillRect(cw * .08, at - 1.5, cw * .84, 3);
         }
-        face.needsUpdate = true;
-        spark.position.y = (.5 - line / ch) * h;
+        mask.needsUpdate = true;
     };
     spark.position.z = w / 2 + .02;
     etch(0);
     return {
-        rig,
+        rig: all,
         update(t) {
             const u = t - from;
             const k = u / 1.3;
             const step = Math.round(clamp((u - .9) / 1.4) * 90);
-            rig.visible = u > 0;
+            const flash = (u - 2.4) % 7;
+            all.visible = u > 0;
             rig.position.set(x, (1 - land(k)) * 2.4 + Math.sin(u * 1.1) * .05, w / 2 + .2 + Math.sin(u * .9) * .04);
-            rig.rotation.set(.26 + Math.sin(u * .7) * .03, turn + (1 - out(k)) * -4.2 + Math.sin(u * .5) * .12, 0);
-            spark.visible = step > 0 && step < 90;
-            spark.position.x = (Math.abs((u * 5) % 2 - 1) * .78 - .39) * w;
+            rig.rotation.set(.26 + Math.sin(u * .7) * .03, turn + (1 - out(k)) * -4.2 + Math.sin(u * .5) * .16, 0);
+            glow.position.set(rig.position.x - rig.position.z * .62, rig.position.y - rig.position.z * .68, .03);
+            glow.material.opacity = .45 * clamp(k);
+            skin.userData.glassShine.value = u > 2.4 && flash < 1 ? flash * 2 - .35 : -1;
+            spark.visible = bits.visible = step > 0 && step < 90;
+            spark.position.x = sweep(u);
+            spark.position.y = line(step / 90);
+            for (let n = 0; n < 16; n++) {
+                const turn = u / .5 + n / 16;
+                const age = (turn % 1) * .5;
+                const born = clamp((u - age - .9) / 1.4);
+                const seed = n + Math.floor(turn) * 17;
+                fly.set(born > 0 ? [sweep(u - age) + (rand(seed) - .5) * 1.7 * age, line(born) + (.2 + rand(seed + 1) * 1.3) * age - 4 * age * age, w / 2 + .03 + (.4 + rand(seed + 2) * 1.3) * age] : [0, 99, 0], n * 3);
+            }
+            bits.geometry.attributes.position.needsUpdate = true;
             if (step === drawn) return;
             drawn = step;
             etch(step / 90);
@@ -2480,7 +2579,8 @@ export async function studio() {
     const pen = still.getContext("2d");
     const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: false });
     const camera = new T.PerspectiveCamera(FOV, 1, .1, 200);
-    const env = new T.PMREMGenerator(renderer).fromScene(room(), .03).texture;
+    const mirror = new T.PMREMGenerator(renderer);
+    const env = mirror.fromScene(room(), .03).texture;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const tilt = { x: 0, y: 0, tx: 0, ty: 0, rest: null };
     const lens = film(renderer);
@@ -2491,6 +2591,7 @@ export async function studio() {
     let slow = 0;
     let shot = 0;
     await Promise.all([document.fonts.load('italic 600 20px "Literata"', "Клуб"), document.fonts.load('900 20px "Roboto Flex"', "Клуб")]);
+    lamps = mirror.fromScene(room([.2, .2, .22], [[14, 12, -17, -10, 14, 3.2], [12, 16, 17, -2, -17, 2.6], [30, 10, 0, 12, -21, 2.4], [6, 22, 14, 6, 16, 3]]), .02).texture;
     canvas.className = still.className = "stage";
     renderer.toneMapping = T.NeutralToneMapping;
     renderer.toneMappingExposure = 1;
