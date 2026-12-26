@@ -62,6 +62,7 @@ export function desk(key) {
         ask: (id, guess, seconds) => host("ask", { id, ...guess, seconds }),
         reveal: (id, right) => host("reveal", { id, right }),
         finish: () => host("finish"),
+        lobby: () => host("lobby"),
         pace(on) {
             fast = on;
             poll();
