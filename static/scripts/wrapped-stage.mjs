@@ -908,7 +908,7 @@ function prize(name, award, tint, tone, { w, h, x, from, turn = -.38 }) {
     const pen = board.getContext("2d");
     const mask = new T.CanvasTexture(board);
     const skin = glass(mask, a, b, w, h);
-    const block = cast(new T.Mesh(slab(w, h, w, .035), skin));
+    const block = cast(new T.Mesh(slab(w, h, w, .014), skin));
     const spark = new T.Mesh(new T.SphereGeometry(.03, 12, 8), new T.MeshBasicMaterial({ color: new T.Color(10, 7, 4) }));
     const glow = new T.Mesh(new T.PlaneGeometry(w * 1.8, h * 1.1), new T.MeshBasicMaterial({
         transparent: true, depthWrite: false,
