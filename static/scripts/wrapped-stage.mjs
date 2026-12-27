@@ -775,7 +775,7 @@ function punch(mesh, k) {
     mesh.material.opacity = clamp(k * 5);
 }
 
-function confetti(scene, tone, from) {
+function confetti(scene, tone, from, wide = 5.4) {
     const bits = cast(new T.InstancedMesh(new T.PlaneGeometry(.13, .07), new T.MeshStandardMaterial({ color: "#fff", roughness: .7, side: T.DoubleSide }), 90));
     const spot = new T.Object3D();
     const tints = [tone.hue, tone.ink, tone.sun, tone.paper].filter((color) => color !== tone.field).map((color) => new T.Color(color));
@@ -784,7 +784,7 @@ function confetti(scene, tone, from) {
     return (t) => {
         for (let n = 0; n < 90; n++) {
             const fall = (t - from) * (.7 + rand(n) * .7) - rand(n + 1) * 7;
-            spot.position.set((rand(n + 2) - .5) * 5.4 + Math.sin(t * 1.3 + n) * .12, 3.4 - ((fall % 7) + 7) % 7, .15 + rand(n + 3) * 1.5);
+            spot.position.set((rand(n + 2) - .5) * wide + Math.sin(t * 1.3 + n) * .12, 3.4 - ((fall % 7) + 7) % 7, .15 + rand(n + 3) * 1.5);
             spot.rotation.set(t * (1 + rand(n + 4) * 2), t * (.6 + rand(n + 5)), n);
             spot.scale.setScalar(fall > -7 && t > from ? 1 : 0);
             spot.updateMatrix();
@@ -891,7 +891,7 @@ const ember = paint(32, 32, (g) => {
     g.fillRect(0, 0, 32, 32);
 });
 
-function prize(name, award, tint, tone, { w, h, x, from, turn = -.38 }) {
+function prize(name, award, tint, tone, { w, h, x, from, turn = -.38, y = 0, deep = 0, done = false }) {
     const pair = tints[tint % tints.length].map((key) => tone[key]);
     const [a, b] = pair[0] === tone.field ? [pair[1], pair[0]] : pair;
     const [cw, ch] = [400, Math.round(400 * h / w)];
@@ -934,7 +934,7 @@ function prize(name, award, tint, tone, { w, h, x, from, turn = -.38 }) {
     const all = new T.Group();
     const line = (k) => (.5 - (span.top + (span.low - span.top) * k) / ch) * h;
     const sweep = (u) => (Math.abs((u * 5) % 2 - 1) * .78 - .39) * w;
-    let drawn = -1;
+    let drawn = done ? 90 : -1;
     board.width = cw;
     board.height = ch;
     mask.anisotropy = 8;
@@ -960,16 +960,16 @@ function prize(name, award, tint, tone, { w, h, x, from, turn = -.38 }) {
         mask.needsUpdate = true;
     };
     spark.position.z = w / 2 + .02;
-    etch(0);
+    etch(done ? 1 : 0);
     return {
         rig: all,
         update(t) {
             const u = t - from;
             const k = u / 1.3;
-            const step = Math.round(clamp((u - .9) / 1.4) * 90);
+            const step = done ? 90 : Math.round(clamp((u - .9) / 1.4) * 90);
             const flash = (u - 2.4) % 7;
             all.visible = u > 0;
-            rig.position.set(x, (1 - land(k)) * 2.4 + Math.sin(u * 1.1) * .05, w / 2 + .2 + Math.sin(u * .9) * .04);
+            rig.position.set(x, y + (1 - land(k)) * 2.4 + Math.sin(u * 1.1) * .05, w / 2 + .2 + deep + Math.sin(u * .9) * .04);
             rig.rotation.set(.26 + Math.sin(u * .7) * .03, turn + (1 - out(k)) * -4.2 + Math.sin(u * .5) * .16, 0);
             glow.position.set(rig.position.x - rig.position.z * .62, rig.position.y - rig.position.z * .68, .03);
             glow.material.opacity = .45 * clamp(k);
@@ -1795,6 +1795,28 @@ sets.award = ({ top, award, tint, party }, tone) => {
         update(t) {
             cups.update(t);
             rain?.(t);
+        },
+    };
+};
+
+sets.awards = ({ items, wide }, tone) => {
+    const scene = base(tone, { wall: true, reach: 8 });
+    const cols = wide ? Math.ceil(items.length / 2) : 3;
+    const rows = Math.ceil(items.length / cols);
+    const [pitch, rise] = [1.75, 1.8];
+    const cups = [...items].sort((a, b) => b.size - a.size).map((one, n) => {
+        const line = Math.floor(n / cols);
+        const mates = Math.min(cols, items.length - line * cols);
+        const cup = prize(one.name, one.award, one.tint, tone, { w: 1.3 * one.size, h: 3.6 * one.size, x: (n % cols - (mates - 1) / 2) * pitch, y: ((rows - 1) / 2 - line) * rise - 1.8 * (1 - one.size), deep: line * 1.5, from: .2 + n * .12, done: true });
+        scene.add(cup.rig);
+        return cup;
+    });
+    const rain = confetti(scene, tone, 1, cols * pitch);
+    return {
+        scene, frame: [cols * pitch + 1.9, 5.1 + (rows - 1) * rise], at: [0, -.1, (rows - 1) * .75], view: [.1, .12, 1], deep: 1.2, lens: 3,
+        update(t) {
+            for (const cup of cups) cup.update(t);
+            rain(t);
         },
     };
 };

@@ -580,6 +580,10 @@ const kinds = {
         page.append(pile);
         if (story.text) page.append(el("p", "note", story.text));
     },
+    awards(page, story) {
+        const items = deck.filter((one) => one.kind === "winner" || one.award).flatMap((one, tint) => one.top.map((name, n) => ({ name, award: one.kind === "winner" ? one.title : one.award, tint: tint + n, size: one.after ? .82 : 1 })));
+        page.append(scene(page, "awards", { items, wide: innerWidth > innerHeight }) || el("p", "note", items.map((one) => `${one.name} — ${one.award}`).join(" · ")));
+    },
     talk(page, story) {
         page.append(scene(page, "talk", { ...story, tint: prized(story) }) || bubbles(story.words));
         wall(page, story.name, .2, "h1").style.setProperty("--d", story.award && sets.has(page) ? `${2.25 + story.top.length * .45}s` : "0s");

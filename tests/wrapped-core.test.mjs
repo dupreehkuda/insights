@@ -70,6 +70,18 @@ test("names people without quotes and keeps an empty poll section out", () => {
     assert.equal(next.note, "");
     assert.equal(resolve([stars], { ...lead, results: [["disagree", "Петя", 3], ["disagree", "Аня", 2]] }).length, 0);
     assert.equal(resolve([stars], { ...lead, results: [["disagree", "Аня", 3]] }).length, 0);
+    const tied = { results: [["bestClub", "Гроздья гнева", 3], ["bestClub", "Голос земли", 3], ["bestClub", "Табия", 1], ["hero", "Том Джоуд", 2], ["hero", "Бильбо", 2]], answers: { bestClub: "Табия" }, stats };
+    const [book, roll, hero, card] = resolve([
+        { kind: "winner", poll: "bestClub", pick: "голос земли", guess: { ask: "?" } },
+        { kind: "credits", poll: "hero", list: true },
+        { kind: "talk", poll: "hero", pick: "Бильбо", award: "Герой года", words: [] },
+        { kind: "card", marks: [["bestClub", "книга года"]], totals: [] },
+    ], tied, [{ title: "Гроздья гнева" }, { title: "Голос земли" }]);
+    assert.deepEqual([book.book, book.top, book.text], ["Голос земли", ["Голос земли"], "3 голоса из 7."]);
+    assert.deepEqual(book.guess.right, ["Голос земли"]);
+    assert.deepEqual(roll.names, [["Том Джоуд", 2]]);
+    assert.deepEqual([hero.name, hero.text], ["Бильбо", "2 голоса из 4."]);
+    assert.deepEqual(card.stamps, { "Голос земли": "книга года" });
     const many = resolve([{ kind: "winner", poll: "worst" }], { results: ["А", "Б", "В", "Г", "Д"].map((title) => ["worst", title, 1]), answers: {}, stats })[0];
     assert.deepEqual(many.top, ["А", "Б", "В", "Г"]);
     assert.equal(many.text, "По 1 голосу из 5. Столько же голосов: «Д».");
