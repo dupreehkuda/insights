@@ -5,13 +5,13 @@ const STEP = 40;
 const DUCK = .3;
 const HUSH = .12;
 const GAP = 300;
-const ROLL = 1.7;
 
 export function soundtrack(music, media, loud) {
     const tracks = typeof music === "string" ? [music] : music.tracks || [];
     const decks = [new Audio(), new Audio()];
     const fx = Object.fromEntries(Object.entries(music.cues || {}).map(([name, file]) => [name, new Audio(media(file))]));
     const spots = {};
+    const lead = music.roll || 1.7;
     const probe = new Audio();
     let now = decks[0];
     let next = null;
@@ -106,8 +106,8 @@ export function soundtrack(music, media, loud) {
                 drum = setTimeout(() => {
                     rolling = false;
                     fade();
-                }, 2200);
-            }, Math.max(detail.beat - ROLL, 0) * 1000);
+                }, (lead + .5) * 1000);
+            }, Math.max(detail.beat - lead, 0) * 1000);
         }
         if (name === "ask") asking = true;
         if (name === "talk") talking = detail.on;

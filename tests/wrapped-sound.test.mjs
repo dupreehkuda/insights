@@ -176,19 +176,21 @@ test("holds, resumes and mutes by the caller and by the sound setting", (t) => {
 test("rolls the drum into a reveal with the music held low and drops it when the page changes", (t) => {
     const { made, cue, wait, live } = room(t, false, ["setInterval", "setTimeout"]);
     const music = () => live().filter((one) => one.startsWith("m0"));
-    soundtrack({ tracks: ["m0"], cues: { ...cues, roll: "roll" } }, (name) => name, true);
+    soundtrack({ tracks: ["m0"], cues: { ...cues, roll: "roll" }, roll: 3 }, (name) => name, true);
     const drum = made.find((one) => one.src === "roll");
     wait();
     cue("page", { chapter: 0 });
-    cue("roll", { beat: 4.5 });
-    wait(2760);
+    cue("roll", { beat: 6.5 });
+    wait(3460);
     assert.equal(drum.plays, 0);
     assert.deepEqual(music(), ["m0@0.3"]);
     wait(80);
     assert.equal(drum.plays, 1);
-    wait(3800);
+    wait(3440);
+    assert.deepEqual(music(), ["m0@0.3"]);
+    wait(1700);
     assert.deepEqual(music(), ["m0@1"]);
-    cue("roll", { beat: 4.5 });
+    cue("roll", { beat: 6.5 });
     cue("page", { chapter: 0 });
     wait(6000);
     assert.equal(drum.plays, 1);
