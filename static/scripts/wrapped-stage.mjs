@@ -1238,8 +1238,8 @@ const sets = {
                 const tip = fall ? land((t - 1) / 1.3) : 0;
                 rig.visible = t > 0;
                 const flip = fall ? 0 : sway((t - 4.6) / 1.5) * Math.PI * 2;
-                rig.position.set(left + tip * .12, (1 - land(k)) * 2.2 - tip * .22 + Math.sin(t * 1.1) * .07, .55 + Math.sin(t * .9) * .06);
-                rig.rotation.set(Math.sin(t * .7) * .05, .52 - out(k) * .2 + (1 - out(k)) * -2.4 + Math.sin(t * .55) * .2 + flip, tip * -.23 + Math.sin(t * .8) * .02);
+                rig.position.set(left + tip * (cups ? -.06 : .12), (1 - land(k)) * 2.2 - tip * .22 + Math.sin(t * 1.1) * .07, .55 + Math.sin(t * .9) * .06);
+                rig.rotation.set(Math.sin(t * .7) * .05, .52 - out(k) * .2 + (1 - out(k)) * -2.4 + Math.sin(t * .55) * .2 + flip, tip * (cups ? .13 : -.23) + Math.sin(t * .8) * .02);
                 for (const run of extra) run(t);
                 cups?.update(t);
             },

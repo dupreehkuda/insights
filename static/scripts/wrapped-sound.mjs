@@ -5,6 +5,7 @@ const STEP = 40;
 const DUCK = .3;
 const HUSH = .12;
 const GAP = 300;
+const ROLL = 1.7;
 
 export function soundtrack(music, media, loud) {
     const tracks = typeof music === "string" ? [music] : music.tracks || [];
@@ -20,6 +21,8 @@ export function soundtrack(music, media, loud) {
     let held = false;
     let asking = false;
     let talking = false;
+    let rolling = false;
+    let drum = 0;
     let timer = 0;
     let voted = -GAP;
     probe.volume = .5;
@@ -39,7 +42,7 @@ export function soundtrack(music, media, loud) {
         const turn = want && want !== now.dataset.file;
         let busy = false;
         for (const one of decks) {
-            const to = one !== now ? 0 : talking ? HUSH : asking ? DUCK : 1;
+            const to = one !== now ? 0 : talking ? HUSH : asking || rolling ? DUCK : 1;
             const gap = to - one.volume;
             const pace = (talking ? 5 : 1) * STEP / FADE;
             if (!fixed && gap) one.volume = Math.abs(gap) > pace ? one.volume + Math.sign(gap) * pace : to;
@@ -91,7 +94,20 @@ export function soundtrack(music, media, loud) {
         if (name === "page") {
             asking = false;
             talking = false;
+            rolling = false;
+            clearTimeout(drum);
+            fx.roll?.pause();
             chapter = detail.chapter;
+        }
+        if (name === "roll" && fx.roll) {
+            rolling = true;
+            drum = setTimeout(() => {
+                ring("roll");
+                drum = setTimeout(() => {
+                    rolling = false;
+                    fade();
+                }, 2200);
+            }, Math.max(detail.beat - ROLL, 0) * 1000);
         }
         if (name === "ask") asking = true;
         if (name === "talk") talking = detail.on;

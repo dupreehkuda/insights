@@ -979,6 +979,7 @@ function start(n) {
     stage?.show(sets.get(pages[n]), pages[n]);
     for (const node of pages[n].querySelectorAll("[data-count]")) count(node, Number(node.dataset.count), beatOf(deck[n]));
     pages[n].querySelector(".window video")?.play().catch(() => {});
+    if (deck[n].tease) cue("roll", { beat: beatOf(deck[n]) });
     if (!tally) return;
     const best = crowned && room.state.players[0];
     tally.hidden = !score.all && !best;

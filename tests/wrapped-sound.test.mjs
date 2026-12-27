@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { soundtrack } from "../static/scripts/wrapped-sound.mjs";
 
-function room(t, fixed) {
+function room(t, fixed, apis = ["setInterval"]) {
     const bus = new EventTarget();
     const made = [];
-    t.mock.timers.enable({ apis: ["setInterval"] });
+    t.mock.timers.enable({ apis });
     globalThis.addEventListener = (type, fn) => bus.addEventListener(type, fn);
     globalThis.Audio = class extends EventTarget {
         dataset = {};
@@ -171,4 +171,27 @@ test("holds, resumes and mutes by the caller and by the sound setting", (t) => {
     sound.hold(false);
     assert.deepEqual(live().filter((one) => one.startsWith("m")), ["m1@1"]);
     assert.deepEqual(muted(), ["tick"]);
+});
+
+test("rolls the drum into a reveal with the music held low and drops it when the page changes", (t) => {
+    const { made, cue, wait, live } = room(t, false, ["setInterval", "setTimeout"]);
+    const music = () => live().filter((one) => one.startsWith("m0"));
+    soundtrack({ tracks: ["m0"], cues: { ...cues, roll: "roll" } }, (name) => name, true);
+    const drum = made.find((one) => one.src === "roll");
+    wait();
+    cue("page", { chapter: 0 });
+    cue("roll", { beat: 4.5 });
+    wait(2760);
+    assert.equal(drum.plays, 0);
+    assert.deepEqual(music(), ["m0@0.3"]);
+    wait(80);
+    assert.equal(drum.plays, 1);
+    wait(3800);
+    assert.deepEqual(music(), ["m0@1"]);
+    cue("roll", { beat: 4.5 });
+    cue("page", { chapter: 0 });
+    wait(6000);
+    assert.equal(drum.plays, 1);
+    assert.ok(drum.paused);
+    assert.deepEqual(music(), ["m0@1"]);
 });
